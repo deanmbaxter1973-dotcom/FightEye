@@ -17,7 +17,7 @@ assert.strictEqual(events.find(e=>e.id==='kbgb-tatami-squad-nov-2026').access,'E
 assert.strictEqual(events.find(e=>e.id==='bristol-open-2026').start,'2026-10-23','Bristol Open uses published date');
 const store=new Map();
 const context={window:{FIGHTEYE_EVENTS:events,FIGHTEYE_ATHLETES:[{id:'test-athlete',name:'Test Athlete',ranking:'Cadet',weight:'42 kg'}],addEventListener:()=>{},webkit:{messageHandlers:{fighteyeHealth:{postMessage:()=>{}}}}},document:{getElementById:()=>({}),querySelector:()=>null,querySelectorAll:()=>[]},localStorage:{getItem:key=>store.get(key)||null,setItem:(key,value)=>store.set(key,value)},URLSearchParams,navigator:{userAgent:'Mozilla/5.0 (iPhone) AppleWebKit Safari',standalone:false},URL,setTimeout:()=>1,clearTimeout:()=>{}};
-vm.runInNewContext(app.replace('})();','globalThis.__events={statusFor,eventsView,timelineCalendarDays,adjacentTimelineMonth,timelineDayAgenda,readTimelinePlans,timelinePlannerRows,timelinePlannerDeadlines,timelinePlannerClashes,timelinePlannerShown,timelinePlannerReview,timelinePlannerReport,bind,timelineEventLinks,timelineComparison,timelineChangeGroups,eventDeadlineCalendarText,timelineQuickRange,savedTimelineConflicts,shareTimelineUrl,readSharedTimeline,timelineMatches,timelineSelection,eventCalendarText,timelineMonthGroups,timelineEntryLabel,ukTimelineDay,timelinePreferences,readTimelinePreferences,saveTimelinePreferences,settingsView,clubView,passportView,nav,registrationOpen,calendarText,installGuide,sportdataId,parseSportdataLink,buildSportdataEvent,competitionSchedule,filterFightDayBouts,fightResultsSummary,fightResultsReport,priorityFightBouts,fightDayBriefing,saveStore,events,shiftBoutTime,markBoutChecked,fightDayGroup,boutCheckText,clubWebsite,parseHealthWeightXML,receiveHealthResult,validateWeightBackup,visibleWeights,weightText,state};})();'),context);
+vm.runInNewContext(app.replace('})();','globalThis.__events={statusFor,eventsView,timelineCalendarDays,adjacentTimelineMonth,timelineDayAgenda,readTimelinePlans,readTimelinePlanNotes,timelinePlanNoteForm,timelinePlannerRows,timelinePlannerDeadlines,timelinePlannerClashes,timelinePlannerShown,timelinePlannerReview,timelinePlannerReport,bind,timelineEventLinks,timelineComparison,timelineChangeGroups,eventDeadlineCalendarText,timelineQuickRange,savedTimelineConflicts,shareTimelineUrl,readSharedTimeline,timelineMatches,timelineSelection,eventCalendarText,timelineMonthGroups,timelineEntryLabel,ukTimelineDay,timelinePreferences,readTimelinePreferences,saveTimelinePreferences,settingsView,clubView,passportView,nav,registrationOpen,calendarText,installGuide,sportdataId,parseSportdataLink,buildSportdataEvent,competitionSchedule,filterFightDayBouts,fightResultsSummary,fightResultsReport,priorityFightBouts,fightDayBriefing,saveStore,events,shiftBoutTime,markBoutChecked,fightDayGroup,boutCheckText,clubWebsite,parseHealthWeightXML,receiveHealthResult,validateWeightBackup,visibleWeights,weightText,state};})();'),context);
 const official='https://www.sportdata.org/kickboxing/sportsid/veranstaltung_info_main.php?vernr=2488';
 const timetable='https://www.sportdata.org/setglinc/dtm/dtm_timetable.php?eventid=2488&system=kickboxing';
 assert.strictEqual(context.__events.parseSportdataLink(official).id,'2488','official event URL accepted');
@@ -369,3 +369,14 @@ assert(timeline.eventsView().includes('Showing 0 of '));
 assert(timeline.eventsView().includes('id="exportPlannerSummary" disabled'));
 assert(!decodeURIComponent(timeline.shareTimelineUrl('https://example.test/',timeline.state)).includes('not-a-real-competition'));
 console.log('Timeline phases 291–293 passed: combined planner search, deadline review and scoped summary export.');
+
+store.set('fighteye-entry-notes-v1', JSON.stringify({river:'</textarea><b>private</b>', empty:' ', invalid: 3, long:'a'.repeat(400)}));
+const plannerNotes=timeline.readTimelinePlanNotes();
+assert.equal(plannerNotes.size,2);
+assert.equal(plannerNotes.get('long').length,280);
+const noteForm=timeline.timelinePlanNoteForm(reviewRows[0],plannerNotes);
+assert(noteForm.includes('Edit planning note')&&noteForm.includes('&lt;/textarea&gt;')&&!noteForm.includes('<b>private</b>'));
+assert(!report.includes('private')&&!decodeURIComponent(timeline.shareTimelineUrl('https://example.test/',timeline.state)).includes('private'));
+store.set('fighteye-entry-notes-v1','broken json');
+assert.equal(timeline.readTimelinePlanNotes().size,0);
+console.log('Timeline phase 294 passed: notes are length-limited, escaped and kept out of reports and links.');

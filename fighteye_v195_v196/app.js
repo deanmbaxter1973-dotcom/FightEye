@@ -1,6 +1,8 @@
 (function(){
 'use strict';
-const VERSION='v293';
+const VERSION='v294';
+const ENTRY_NOTES_KEY='fighteye-entry-notes-v1';
+const ENTRY_NOTE_LIMIT=280;
 const ENTRY_PLAN_STAGES={considering:'Considering',ready:'Ready to enter',entered:'Entered',skipping:'Skipping'};
 const ICLOUD_FEED='https://raw.githubusercontent.com/deanmbaxter1973-dotcom/FightEye/main/fighteye_v195_v196/data/events.ics';
 const UK_TIMELINE_DATE=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -26,7 +28,7 @@ state.editAthlete='';state.clubDetailsError='';state.athleteEditError='';
 state.weightRecords=readWeightStore();state.weightError='';
 state.healthLinkedAthlete='';state.healthSyncAt='';state.healthSyncStatus='disconnected';state.healthBackgroundEnabled=false;
 state.injuries=[];state.injuryKey=null;state.injuryError='';state.injuryAthleteId='';
-state.eventPeriod='upcoming';state.timelineDay='';state.timelinePlans=readTimelinePlans();state.timelinePlanFilter='';state.timelinePlanQuery='';state.timelinePlanReview='';state.timelineComparisonIds=new Set();state.eventMonth='';state.eventFrom='';state.eventTo='';Object.assign(state,readTimelinePreferences());
+state.eventPeriod='upcoming';state.timelineDay='';state.timelinePlans=readTimelinePlans();state.timelinePlanNotes=readTimelinePlanNotes();state.timelinePlanFilter='';state.timelinePlanQuery='';state.timelinePlanReview='';state.timelineComparisonIds=new Set();state.eventMonth='';state.eventFrom='';state.eventTo='';Object.assign(state,readTimelinePreferences());
 const initialTimeline=typeof location==='undefined'?null:readSharedTimeline(location.hash);
 if(initialTimeline)Object.assign(state,initialTimeline);
 state.eventChanges=readEventChanges();
@@ -311,6 +313,22 @@ function readTimelinePlans(){
   return new Map(Object.entries(value||{}).filter(([,stage])=>Object.hasOwn(ENTRY_PLAN_STAGES,stage)));
  }catch{return new Map()}
 }
+function readTimelinePlanNotes(){
+ try{
+  const value=JSON.parse(localStorage.getItem(ENTRY_NOTES_KEY)||'{}');
+  if(!value||typeof value!=='object'||Array.isArray(value))return new Map();
+  return new Map(Object.entries(value).filter(([,note])=>typeof note==='string'&&note.trim()).map(([id,note])=>[id,note.slice(0,ENTRY_NOTE_LIMIT)]));
+ }catch{return new Map()}
+}
+function timelinePlanNoteForm(event,notes){
+ const note=notes.get(event.id)||'';
+ return `<details class="timeline-planner-note"><summary>${note?'Edit planning note':'Add planning note'}</summary>
+ <form data-timeline-note="${esc(event.id)}">
+ <label>Planning note for ${esc(event.name)}<textarea class="search" name="note" maxlength="${ENTRY_NOTE_LIMIT}" rows="3" placeholder="e.g. Check weigh-in time before booking travel">${esc(note)}</textarea></label>
+ <small>Saved only in this browser on this device. Not included in exports.</small>
+ <button class="ghost" type="submit">Save note</button><small role="status"></small>
+ </form></details>`;
+}
 function timelinePlanStage(id,plans=state.timelinePlans){return plans.get(id)||'considering'}
 function timelinePlannerRows(rows,saved,plans,today,stage=''){
  return rows.filter(e=>saved.has(e.id)&&!e.kind&&timelineDateIsValid(e.start)&&timelineDateIsValid(e.end)&&e.end>=e.start&&e.end>=today&&(!stage||timelinePlanStage(e.id,plans)===stage)).sort((a,b)=>a.start.localeCompare(b.start)||a.name.localeCompare(b.name));
@@ -374,9 +392,9 @@ function timelineEntryPlanPanel(){
  <button class="ghost" type="submit">Apply</button><button class="ghost" type="button" id="clearPlannerSearch">Clear planner filters</button></form>
  <p role="status">Showing ${shown.length} of ${rows.length} upcoming saved competitions.</p>
  <button class="ghost" type="button" id="exportPlannerSummary" ${shown.length?'':'disabled'}>Export shown planning summary (.txt)</button>
- <small>This file includes your entry statuses. Share only with people you choose.</small>
+ <small>This file includes your entry statuses, not your planning notes. Share only with people you choose.</small>
  <p id="timelinePlanStatus" role="status"></p>
- ${shown.length?`<ul>${shown.map(e=>`<li><div><strong>${esc(e.name)}</strong><small>${esc(fmt(e.start))} · ${esc(plannerDeadlineLabel(e,today))}${clashIds.has(e.id)?' · Possible date clash':''}</small><button class="ghost" type="button" data-open="${esc(e.id)}">Open event</button></div><label>My entry status for ${esc(e.name)}<select class="search" data-timeline-plan="${esc(e.id)}">${Object.entries(ENTRY_PLAN_STAGES).map(([value,label])=>`<option value="${value}" ${timelinePlanStage(e.id,plans)===value?'selected':''}>${label}</option>`).join('')}</select></label></li>`).join('')}</ul>`:`<p>${rows.length?'No competitions match these planner filters.':'Save an upcoming competition to add it here.'}</p>`}</details>`;
+ ${shown.length?`<ul>${shown.map(e=>`<li><div><strong>${esc(e.name)}</strong><small>${esc(fmt(e.start))} · ${esc(plannerDeadlineLabel(e,today))}${clashIds.has(e.id)?' · Possible date clash':''}</small><button class="ghost" type="button" data-open="${esc(e.id)}">Open event</button></div><label>My entry status for ${esc(e.name)}<select class="search" data-timeline-plan="${esc(e.id)}">${Object.entries(ENTRY_PLAN_STAGES).map(([value,label])=>`<option value="${value}" ${timelinePlanStage(e.id,plans)===value?'selected':''}>${label}</option>`).join('')}</select></label>${timelinePlanNoteForm(e,state.timelinePlanNotes)}</li>`).join('')}</ul>`:`<p>${rows.length?'No competitions match these planner filters.':'Save an upcoming competition to add it here.'}</p>`}</details>`;
 }
 function timelineCompactRow(e){
  const saved=state.saved.has(e.id);
@@ -1074,6 +1092,18 @@ function bind(){
    const status=$('#timelinePlanStatus');if(status)status.textContent='Entry status saved on this device.';
    (Array.from($$('[data-timeline-plan]')).find(item=>item.dataset.timelinePlan===id)||$('#timelinePlanFilter'))?.focus({preventScroll:true});
   }
+ });
+ $$('[data-timeline-note]').forEach(form=>form.onsubmit=e=>{
+  e.preventDefault();
+  const id=form.dataset.timelineNote,field=form.elements.namedItem('note'),status=form.querySelector('[role="status"]');
+  if(!field||!status||!state.saved.has(id))return;
+  const note=field.value.trim().slice(0,ENTRY_NOTE_LIMIT),proposed=readTimelinePlanNotes();
+  if(note)proposed.set(id,note);else proposed.delete(id);
+  try{localStorage.setItem(ENTRY_NOTES_KEY,JSON.stringify(Object.fromEntries(proposed)))}
+  catch{status.textContent='Could not save the note. Your changes are still in the text box.';return}
+  state.timelinePlanNotes=proposed;field.value=note;
+  form.parentElement.querySelector('summary').textContent=note?'Edit planning note':'Add planning note';
+  status.textContent=note?'Note saved on this device.':'Note removed from this device.';
  });
  const calendarMonth=()=>timelineSelection(events,state,ukTimelineDay()).month;
  $$('[data-timeline-move]').forEach(button=>button.onclick=()=>{
