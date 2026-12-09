@@ -709,11 +709,11 @@
     "org": "Sportdata listing",
     "country": "Denmark",
     "flag": "🇩🇰",
-    "city": "See organiser listing",
-    "venue": "See organiser listing",
-    "start": "2026-11-29",
-    "end": "2026-12-04",
-    "closing": null,
+    "city": "Aalborg",
+    "venue": "Lerumbakken 11",
+    "start": "2027-02-05",
+    "end": "2027-02-06",
+    "closing": "2027-01-22",
     "collection": [
       "Europe"
     ],
@@ -724,12 +724,12 @@
     "weather": "TBC",
     "distance": "TBC",
     "image": "linear-gradient(135deg,#123b70,#38bdf8)",
-    "registration": "#",
+    "registration": "https://www.sportdata.org/kickboxing/set-online/veranstaltung_info_main.php?active_menu=calendar&vernr=2865",
     "hotel": "TBC",
     "travel": "TBC",
-    "sourceUrl": "https://www.sportdata.org/kickboxing/event_list_prod/events.html",
+    "sourceUrl": "https://www.sportdata.org/kickboxing/set-online/veranstaltung_info_main.php?active_menu=calendar&vernr=2865",
     "source": "Sportdata calendar",
-    "verifiedAt": "2026-12-07"
+    "verifiedAt": "2026-12-09"
   },
   {
     "id": "chikudo-cup-2027",
@@ -737,10 +737,10 @@
     "org": "Sportdata listing",
     "country": "Liechtenstein",
     "flag": "🇱🇮",
-    "city": "See organiser listing",
-    "venue": "See organiser listing",
-    "start": "2026-11-29",
-    "end": "2026-12-04",
+    "city": "Schaan",
+    "venue": "GZ Resch",
+    "start": "2027-02-27",
+    "end": "2027-02-27",
     "closing": null,
     "collection": [
       "Europe"
@@ -755,9 +755,9 @@
     "registration": "#",
     "hotel": "TBC",
     "travel": "TBC",
-    "sourceUrl": "https://www.sportdata.org/kickboxing/event_list_prod/events.html",
+    "sourceUrl": "https://www.sportdata.org/kickboxing/set-online/veranstaltung_info_main.php?active_menu=calendar&vernr=2938",
     "source": "Sportdata calendar",
-    "verifiedAt": "2026-12-07"
+    "verifiedAt": "2026-12-09"
   },
   {
     "id": "yokoso-dutch-open-2027",
