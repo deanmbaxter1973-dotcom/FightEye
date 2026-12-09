@@ -1,6 +1,7 @@
 (function(){
 'use strict';
-const VERSION='v284';
+const VERSION='v293';
+const ENTRY_PLAN_STAGES={considering:'Considering',ready:'Ready to enter',entered:'Entered',skipping:'Skipping'};
 const ICLOUD_FEED='https://raw.githubusercontent.com/deanmbaxter1973-dotcom/FightEye/main/fighteye_v195_v196/data/events.ics';
 const UK_TIMELINE_DATE=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
 const events=(window.FIGHTEYE_EVENTS||[]).map(e=>({...e,status:statusFor(e)})).sort((a,b)=>new Date(a.start)-new Date(b.start));
@@ -25,7 +26,7 @@ state.editAthlete='';state.clubDetailsError='';state.athleteEditError='';
 state.weightRecords=readWeightStore();state.weightError='';
 state.healthLinkedAthlete='';state.healthSyncAt='';state.healthSyncStatus='disconnected';state.healthBackgroundEnabled=false;
 state.injuries=[];state.injuryKey=null;state.injuryError='';state.injuryAthleteId='';
-state.eventPeriod='upcoming';state.timelineDay='';state.timelinePlans=readTimelinePlans();state.timelineComparisonIds=new Set();state.eventMonth='';state.eventFrom='';state.eventTo='';Object.assign(state,readTimelinePreferences());
+state.eventPeriod='upcoming';state.timelineDay='';state.timelinePlans=readTimelinePlans();state.timelinePlanFilter='';state.timelinePlanQuery='';state.timelinePlanReview='';state.timelineComparisonIds=new Set();state.eventMonth='';state.eventFrom='';state.eventTo='';Object.assign(state,readTimelinePreferences());
 const initialTimeline=typeof location==='undefined'?null:readSharedTimeline(location.hash);
 if(initialTimeline)Object.assign(state,initialTimeline);
 state.eventChanges=readEventChanges();
@@ -307,13 +308,75 @@ function timelineCalendarView(rows,month,range){
 function readTimelinePlans(){
  try{
   const value=JSON.parse(localStorage.getItem('fighteye-entry-plans-v1')||'{}');
-  return new Map(Object.entries(value||{}).filter(([,stage])=>['considering','ready','entered','skipping'].includes(stage)));
+  return new Map(Object.entries(value||{}).filter(([,stage])=>Object.hasOwn(ENTRY_PLAN_STAGES,stage)));
  }catch{return new Map()}
 }
-function timelinePlanStage(id){return state.timelinePlans.get(id)||'considering'}
+function timelinePlanStage(id,plans=state.timelinePlans){return plans.get(id)||'considering'}
+function timelinePlannerRows(rows,saved,plans,today,stage=''){
+ return rows.filter(e=>saved.has(e.id)&&!e.kind&&timelineDateIsValid(e.start)&&timelineDateIsValid(e.end)&&e.end>=e.start&&e.end>=today&&(!stage||timelinePlanStage(e.id,plans)===stage)).sort((a,b)=>a.start.localeCompare(b.start)||a.name.localeCompare(b.name));
+}
+function timelinePlannerDeadlines(rows,plans,today){
+ return timelineReminderRows(rows,today).filter(e=>['ready','considering'].includes(timelinePlanStage(e.id,plans))).sort((a,b)=>a.closing.localeCompare(b.closing)||a.start.localeCompare(b.start)||a.name.localeCompare(b.name));
+}
+function timelinePlannerClashes(rows,plans,today){
+ const entered=new Set(rows.filter(e=>timelinePlanStage(e.id,plans)==='entered').map(e=>e.id));
+ return savedTimelineConflicts(rows,entered,today);
+}
+function timelinePlannerReview(e,today){
+ if(!timelineDateIsValid(e.closing||''))return 'unknown';
+ return e.closing<today?'closed':'open';
+}
+function timelinePlannerShown(rows,plans,today,{stage='',query='',review=''}={}){
+ const needle=query.trim().toLocaleLowerCase('en-GB');
+ return rows.filter(e=>(!stage||timelinePlanStage(e.id,plans)===stage)&&(!review||timelinePlannerReview(e,today)===review)&&(!needle||[e.name,e.org,e.series,e.city,e.venue,e.country].filter(Boolean).join(' ').toLocaleLowerCase('en-GB').includes(needle)));
+}
+function timelinePlannerReport(rows,plans,today,allRows=rows){
+ const clashes=timelinePlannerClashes(allRows,plans,today),clashIds=new Set(clashes.flatMap(pair=>pair.map(e=>e.id)));
+ return ['FightEye entry planning summary', 'Prepared: '+today,'Personal planning record; confirm entries and dates with the organiser.', ...rows.map(e=>[
+  e.name, 'Dates: '+e.start+' to '+e.end,
+  'Entry status: '+ENTRY_PLAN_STAGES[timelinePlanStage(e.id,plans)],
+  plannerDeadlineLabel(e,today),
+  'Location: '+[e.venue,e.city,e.country].filter(Boolean).join(', '),
+  clashIds.has(e.id)?'Possible date clash with another entered competition.':'',
+  timelineHttpsUrl(e.sourceUrl)||timelineHttpsUrl(e.registration)
+ ].filter(Boolean).join('\n'))].join('\n\n')+'\n';
+}
+function plannerDeadlineLabel(e,today){
+ if(!timelineDateIsValid(e.closing||''))return 'Entry deadline TBC';
+ if(e.closing===today)return 'Entries close today';
+ return (e.closing<today?'Entries closed ':'Entries close ')+fmt(e.closing);
+}
 function timelineEntryPlanPanel(){
- const rows=events.filter(e=>state.saved.has(e.id)&&!e.kind&&e.end>=ukTimelineDay()).sort((a,b)=>a.start.localeCompare(b.start));
- return `<details class="panel timeline-entry-planner" ${state.entryPlannerOpen?'open':''}><summary>My entry planner · ${rows.length} upcoming saved competitions</summary><p>Track your own progress here. Marking an event Entered records your plan on this device; submit and confirm your entry with the organiser.</p>${rows.length?`<ul>${rows.map(e=>`<li><div><strong>${esc(e.name)}</strong><small>${esc(fmt(e.start))} · ${e.closing?'Entry deadline: '+esc(fmt(e.closing)):'Entry deadline TBC'}</small><button class="ghost" type="button" data-open="${esc(e.id)}">Open event</button></div><label>My entry status for ${esc(e.name)}<select class="search" data-timeline-plan="${esc(e.id)}">${[['considering','Considering'],['ready','Ready to enter'],['entered','Entered'],['skipping','Skipping']].map(([value,label])=>`<option value="${value}" ${timelinePlanStage(e.id)===value?'selected':''}>${label}</option>`).join('')}</select></label></li>`).join('')}</ul>`:'<p>Save an upcoming competition to add it here.</p>'}<p id="timelinePlanStatus" role="status"></p></details>`;
+ const today=ukTimelineDay(),{saved,timelinePlans:plans,timelinePlanFilter:filter}=state;
+ const rows=timelinePlannerRows(events,saved,plans,today);
+ const count=stage=>rows.filter(e=>timelinePlanStage(e.id,plans)===stage).length;
+ const shown=timelinePlannerShown(rows,plans,today,{stage:filter,query:state.timelinePlanQuery,review:state.timelinePlanReview});
+ const deadlines=timelinePlannerDeadlines(rows,plans,today),entered=count('entered');
+ const weekEnd=timelineQuickRange(7,today).eventTo,soon=deadlines.filter(e=>e.closing<=weekEnd).length;
+ const clashes=timelinePlannerClashes(rows,plans,today);
+ const clashIds=new Set(clashes.flatMap(pair=>pair.map(e=>e.id)));
+ return `<details class="panel timeline-entry-planner" ${state.entryPlannerOpen?'open':''}>
+ <summary>My entry planner · ${rows.length} upcoming saved competitions</summary>
+ <p>Entry status stays on this device. Submit and confirm entries with the organiser.</p>
+ <div class="timeline-planner-actions">
+ <section aria-label="Upcoming entry deadlines"><strong>${soon} ${soon===1?'entry deadline':'entry deadlines'} to act on in the next 7 days</strong>
+ ${deadlines.length?`<details id="timelinePlannerQueue" ${state.timelinePlannerQueueOpen?'open':''}><summary>All open deadlines · ${deadlines.length}</summary>
+ <ol class="timeline-planner-queue">${deadlines.map(e=>`<li><div><strong>${esc(e.name)}</strong><small>${esc(plannerDeadlineLabel(e,today))} · ${esc(ENTRY_PLAN_STAGES[timelinePlanStage(e.id,plans)])}</small></div><div><button class="ghost" type="button" data-open="${esc(e.id)}" aria-label="Open ${esc(e.name)}">Open event</button>${timelineEventLinks(e,today)}</div></li>`).join('')}</ol></details>`:'<p>No open published deadlines for competitions you’re considering or ready to enter.</p>'}
+ <button class="ghost" type="button" id="exportPlannerDeadlines" ${deadlines.length?'':'disabled'}>Export entry reminders (.ics) · ${deadlines.length}</button>
+ <small>Includes all open deadlines in this queue, with a calendar alert two days before where there’s enough notice. Export again if deadlines change.</small></section>
+ <div><label>Filter by entry status<select class="search" id="timelinePlanFilter"><option value="">All statuses (${rows.length})</option>${Object.entries(ENTRY_PLAN_STAGES).map(([value,label])=>`<option value="${value}" ${filter===value?'selected':''}>${label} (${count(value)})</option>`).join('')}</select></label>
+ <button class="ghost" type="button" id="exportEnteredTimeline" ${entered?'':'disabled'}>Export entered competitions (.ics) · ${entered}</button>
+ <small>Includes all upcoming saved competitions marked Entered.</small></div></div>
+ ${clashes.length?`<section class="timeline-planner-clashes" aria-label="Entered competition clashes"><h3>Entered competitions: ${clashes.length} possible ${clashes.length===1?'clash':'clashes'}</h3><p>Competition dates overlap. Check the session times before making travel plans.</p><ul>${clashes.map(([a,b])=>`<li><span>${esc(fmt(a.start>b.start?a.start:b.start))} · <button class="ghost" type="button" data-open="${esc(a.id)}">${esc(a.name)}</button> and <button class="ghost" type="button" data-open="${esc(b.id)}">${esc(b.name)}</button></span></li>`).join('')}</ul></section>`:''}
+ <form id="timelinePlannerSearch" class="timeline-planner-search">
+ <label>Search saved competitions<input class="search" name="query" type="search" maxlength="120" value="${esc(state.timelinePlanQuery)}" placeholder="Event, organiser or location"></label>
+ <label>Review entry deadlines<select class="search" name="review">${[['','All deadlines'],['closed','Deadline passed'],['unknown','Deadline TBC'],['open','Deadline today or later']].map(([value,label])=>`<option value="${value}" ${state.timelinePlanReview===value?'selected':''}>${label}</option>`).join('')}</select></label>
+ <button class="ghost" type="submit">Apply</button><button class="ghost" type="button" id="clearPlannerSearch">Clear planner filters</button></form>
+ <p role="status">Showing ${shown.length} of ${rows.length} upcoming saved competitions.</p>
+ <button class="ghost" type="button" id="exportPlannerSummary" ${shown.length?'':'disabled'}>Export shown planning summary (.txt)</button>
+ <small>This file includes your entry statuses. Share only with people you choose.</small>
+ <p id="timelinePlanStatus" role="status"></p>
+ ${shown.length?`<ul>${shown.map(e=>`<li><div><strong>${esc(e.name)}</strong><small>${esc(fmt(e.start))} · ${esc(plannerDeadlineLabel(e,today))}${clashIds.has(e.id)?' · Possible date clash':''}</small><button class="ghost" type="button" data-open="${esc(e.id)}">Open event</button></div><label>My entry status for ${esc(e.name)}<select class="search" data-timeline-plan="${esc(e.id)}">${Object.entries(ENTRY_PLAN_STAGES).map(([value,label])=>`<option value="${value}" ${timelinePlanStage(e.id,plans)===value?'selected':''}>${label}</option>`).join('')}</select></label></li>`).join('')}</ul>`:`<p>${rows.length?'No competitions match these planner filters.':'Save an upcoming competition to add it here.'}</p>`}</details>`;
 }
 function timelineCompactRow(e){
  const saved=state.saved.has(e.id);
@@ -970,12 +1033,47 @@ function bind(){
  const exportTimeline=$('#exportTimelineCalendar');if(exportTimeline)exportTimeline.onclick=()=>shareEventCalendar('fighteye-shown-events.ics',eventCalendarText(timelineSelection(events,state,ukTimelineDay()).list),'FightEye competition calendar');
  const planner=$('.timeline-entry-planner'),planStatus=$('#timelinePlanStatus');
  if(planner)planner.ontoggle=()=>{state.entryPlannerOpen=planner.open};
+ const plannerQueue=$('#timelinePlannerQueue');
+ if(plannerQueue)plannerQueue.ontoggle=()=>{state.timelinePlannerQueueOpen=plannerQueue.open};
+ const exportPlannerDeadlines=$('#exportPlannerDeadlines');
+ if(exportPlannerDeadlines)exportPlannerDeadlines.onclick=()=>{
+  const today=ukTimelineDay(),rows=timelinePlannerRows(events,state.saved,state.timelinePlans,today);
+  const deadlines=timelinePlannerDeadlines(rows,state.timelinePlans,today);
+  if(deadlines.length)return shareEventCalendar('fighteye-planner-entry-reminders.ics',eventDeadlineCalendarText(deadlines,today),'FightEye planner entry reminders');
+ };
+ const plannerSearch=$('#timelinePlannerSearch');
+ if(plannerSearch)plannerSearch.onsubmit=e=>{
+  e.preventDefault();const fd=new FormData(plannerSearch);
+  state.timelinePlanQuery=String(fd.get('query')||'').trim().slice(0,120);
+  state.timelinePlanReview=['closed','unknown','open'].includes(fd.get('review'))?fd.get('review'):'';
+  state.entryPlannerOpen=true;render();$('#timelinePlannerSearch input')?.focus({preventScroll:true});
+ };
+ const clearPlanner=$('#clearPlannerSearch');
+ if(clearPlanner)clearPlanner.onclick=()=>{state.timelinePlanQuery='';state.timelinePlanReview='';state.timelinePlanFilter='';state.entryPlannerOpen=true;render();$('#timelinePlannerSearch input')?.focus({preventScroll:true})};
+ const summary=$('#exportPlannerSummary');
+ if(summary)summary.onclick=()=>{
+  const today=ukTimelineDay(),rows=timelinePlannerRows(events,state.saved,state.timelinePlans,today);
+  const shown=timelinePlannerShown(rows,state.timelinePlans,today,{stage:state.timelinePlanFilter,query:state.timelinePlanQuery,review:state.timelinePlanReview});
+  if(shown.length)download('fighteye-entry-planning-summary.txt',timelinePlannerReport(shown,state.timelinePlans,today,rows));
+ };
+ const planFilter=$('#timelinePlanFilter');
+ if(planFilter)planFilter.onchange=()=>{state.timelinePlanFilter=planFilter.value;state.entryPlannerOpen=true;render();$('#timelinePlanFilter')?.focus({preventScroll:true})};
+ const exportEntered=$('#exportEnteredTimeline');
+ if(exportEntered)exportEntered.onclick=()=>{
+  const rows=timelinePlannerRows(events,state.saved,state.timelinePlans,ukTimelineDay(),'entered');
+  if(rows.length)return shareEventCalendar('fighteye-entered-competitions.ics',eventCalendarText(rows),'FightEye entered competitions');
+ };
  $$('[data-timeline-plan]').forEach(select=>select.onchange=()=>{
   const id=select.dataset.timelinePlan,stage=select.value,previous=timelinePlanStage(id);
-  if(!state.saved.has(id)||!['considering','ready','entered','skipping'].includes(stage)){select.value=previous;return}
+  if(!state.saved.has(id)||!Object.hasOwn(ENTRY_PLAN_STAGES,stage)){select.value=previous;return}
   const proposed=new Map(state.timelinePlans);if(stage==='considering')proposed.delete(id);else proposed.set(id,stage);
-  try{localStorage.setItem('fighteye-entry-plans-v1',JSON.stringify(Object.fromEntries(proposed)));state.timelinePlans=proposed;if(planStatus)planStatus.textContent='Entry status saved on this device.'}
-  catch{select.value=previous;if(planStatus)planStatus.textContent='Could not save the entry status.'}
+  try{localStorage.setItem('fighteye-entry-plans-v1',JSON.stringify(Object.fromEntries(proposed)));state.timelinePlans=proposed}
+  catch{select.value=previous;if(planStatus)planStatus.textContent='Could not save the entry status.';return}
+  if(planner){
+   state.entryPlannerOpen=true;render();
+   const status=$('#timelinePlanStatus');if(status)status.textContent='Entry status saved on this device.';
+   (Array.from($$('[data-timeline-plan]')).find(item=>item.dataset.timelinePlan===id)||$('#timelinePlanFilter'))?.focus({preventScroll:true});
+  }
  });
  const calendarMonth=()=>timelineSelection(events,state,ukTimelineDay()).month;
  $$('[data-timeline-move]').forEach(button=>button.onclick=()=>{
