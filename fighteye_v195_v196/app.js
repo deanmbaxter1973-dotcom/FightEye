@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='v295';
+const VERSION='v296';
 const ENTRY_PLAN_STAGES={considering:'Considering',ready:'Ready to enter',entered:'Entered',skipping:'Skipping'};
 const ICLOUD_FEED='https://raw.githubusercontent.com/deanmbaxter1973-dotcom/FightEye/main/fighteye_v195_v196/data/events.ics';
 const UK_TIMELINE_DATE=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -399,7 +399,7 @@ function timelineEntryPlanPanel(){
  const weekEnd=timelineQuickRange(7,today).eventTo,soon=deadlines.filter(e=>e.closing<=weekEnd).length;
  const clashes=timelinePlannerClashes(rows,plans,today);
  const clashIds=new Set(clashes.flatMap(pair=>pair.map(e=>e.id)));
- return `<details class="panel timeline-entry-planner" ${state.entryPlannerOpen?'open':''}>
+ return `<details id="timelineEntryPlanner" class="panel timeline-entry-planner" ${state.entryPlannerOpen?'open':''}>
  <summary>My entry planner · ${rows.length} upcoming saved competitions</summary>
  <p>Entry status stays on this device. Submit and confirm entries with the organiser.</p>
  <div class="timeline-planner-actions">
@@ -528,10 +528,49 @@ function timelineChangesPanel(){
 function timelineReminderRows(rows,today){
  return rows.filter(e=>timelineDateIsValid(e.closing||'')&&registrationOpen(e,today));
 }
+// Quick destinations always use the full catalogue; clearing scope leaves the chosen display intact.
+function timelineScopeDefaults(){
+ return {query:'',filter:'All',sourceFilter:'All sources',seriesFilter:'All organisers',kindFilter:'All activities',countryFilter:'',eventMonth:'',eventFrom:'',eventTo:'',timelineDay:''};
+}
+function timelineScopeCount(filters){
+ const defaults=timelineScopeDefaults();
+ return ['query','filter','sourceFilter','seriesFilter','kindFilter','countryFilter','eventMonth'].filter(key=>String(filters[key]??defaults[key]).trim()!==defaults[key]).length+Number(!!(filters.eventFrom||filters.eventTo));
+}
+function timelineQuickView(destination){
+ if(!['planner','deadlines'].includes(destination))return null;
+ return {...timelineScopeDefaults(),eventPeriod:destination==='planner'?'saved':'upcoming',eventLayout:destination==='planner'?'cards':'deadlines'};
+}
+function timelinePlanningSummary(rows,saved,plans,today){
+ const upcoming=timelinePlannerRows(rows,saved,plans,today);
+ const due=timelinePlannerDeadlines(upcoming,plans,today).filter(e=>e.closing<=timelineQuickRange(7,today).eventTo);
+ const open=timelineSelection(rows,timelineQuickView('deadlines'),today).list;
+ return {savedUpcoming:upcoming.length,dueSoon:due.length,openCount:open.length,nextDeadline:open[0]?.closing||''};
+}
+function timelinePlanningShortcuts(today){
+ const summary=timelinePlanningSummary(events,state.saved,state.timelinePlans,today);
+ const savedLabel=summary.savedUpcoming?summary.savedUpcoming+' upcoming saved'+(summary.dueSoon?' · '+summary.dueSoon+' due in 7 days':''):'No upcoming saved events';
+ const deadlineLabel=summary.openCount?summary.openCount+' open · Next '+fmt(summary.nextDeadline):'No published open deadlines';
+ const shortcut=(key,icon,label,detail,urgent=false)=>`<button type="button" class="planning-shortcut ${urgent?'planning-urgent':''}" data-planning-destination="${key}"><span class="planning-icon">${uiIcon(icon,21)}</span><span class="planning-shortcut-copy"><strong>${esc(label)}</strong><small>${esc(detail)}</small></span>${uiIcon('chevron',17)}</button>`;
+ return `<div class="planning-shortcuts" role="group" aria-label="Quick competition planning">${shortcut('planner','star','My entry plan',savedLabel,summary.dueSoon>0)}${shortcut('deadlines','clock','Entry deadlines',deadlineLabel)}</div>`;
+}
+function openPlanningDestination(destination){
+ const next=timelineQuickView(destination);if(!next)return;
+ Object.assign(state,next);state.tab='events';
+ if(destination==='planner'){
+  state.entryPlannerOpen=true;state.timelinePlanFilter='';state.timelinePlanQuery='';state.timelinePlanReview='';
+ }
+ saveTimelinePreferences();render();
+ if(destination==='planner')$('#timelineEntryPlanner summary')?.focus();
+ else $('#timelineLayout')?.focus();
+}
+function clearTimelineScope(){
+ Object.assign(state,timelineScopeDefaults());saveTimelinePreferences();render();
+ $('#timelineMonth')?.focus({preventScroll:true});
+}
 function timelineResults(){
  const today=ukTimelineDay(),{months,month:shownMonth,invalidRange,list}=timelineSelection(events,state,today);
  const key=JSON.stringify([state.eventPeriod,shownMonth,state.eventFrom,state.eventTo,state.query,state.filter,state.sourceFilter,state.seriesFilter,state.kindFilter,state.countryFilter]);
- const hasDates=!!(state.eventFrom||state.eventTo);
+ const hasDates=!!(state.eventFrom||state.eventTo),scopeCount=timelineScopeCount(state);
  const navigation=state.eventLayout==='cards'&&list.length>1?`<div class="timeline-navigation"><span class="swipe-label">${uiIcon('right',17)} Swipe to explore</span><div class="timeline-arrows"><button class="ghost icon-btn" type="button" id="timelinePrevious" aria-label="Previous event">${uiIcon('left')}</button><button class="ghost icon-btn" type="button" id="timelineNext" aria-label="Next event">${uiIcon('right')}</button></div></div>`:'';
  const dateControls=`<div class="timeline-shortcuts" role="group" aria-label="Quick date ranges">
  <button type="button" class="ghost" data-timeline-days="7">Next 7 days</button><button type="button" class="ghost" data-timeline-days="30">Next 30 days</button>
@@ -548,10 +587,13 @@ function timelineResults(){
  <div class="timeline-quick-controls"><label>Month<select id="timelineMonth" class="search"><option value="">${state.eventLayout==='calendar'?'Automatic month':'All months'}</option>${months.map(m=>`<option value="${m}" ${m===state.eventMonth?'selected':''}>${esc(timelineMonthLabel(m))}</option>`).join('')}</select></label>
  <label>View<select id="timelineLayout" class="search"><option value="cards">Swipe cards</option><option value="list" ${state.eventLayout==='list'?'selected':''}>Compact list</option><option value="deadlines" ${state.eventLayout==='deadlines'?'selected':''}>Entry deadlines</option><option value="calendar" ${state.eventLayout==='calendar'?'selected':''}>Month calendar</option></select></label>
  </div>
+ ${scopeCount?`<div class="timeline-scope"><span>${scopeCount} active ${scopeCount===1?'filter':'filters'}</span><button type="button" class="ghost" id="clearTimelineScope">Clear filters</button></div>`:''}
+ ${timelinePlanningShortcuts(today)}
+ ${state.eventPeriod==='saved'?timelineEntryPlanPanel():''}
  ${navigation}
  ${invalidRange?'<p role="alert">Enter a valid date range. The to date must be on or after the from date.</p>':''}${state.eventLayout==='deadlines'?'<p class="muted">Shows open registrations with a published closing date, soonest deadline first. Date filters apply to event dates.</p>':''}${state.eventLayout==='calendar'?timelineCalendarView(list,shownMonth,{from:state.eventFrom,to:state.eventTo}):list.length?(state.eventLayout==='deadlines'?`<div class="timeline-list">${list.map(timelineDeadlineRow).join('')}</div>`:state.eventLayout==='list'?`<div class="timeline-list">${timelineMonthGroups(list).map(([month,rows])=>`<section class="timeline-month"><h3>${esc(timelineMonthLabel(month))} <small>${rows.length} ${rows.length===1?'event':'events'}</small></h3>${rows.map(timelineCompactRow).join('')}</section>`).join('')}</div>`:`<div class="carousel" id="timelineTrack" data-timeline-key="${esc(key)}" role="region" aria-label="Competition timeline" tabindex="0">${list.map(eventCard).join('')}</div>`):'<div class="panel"><h3>No matching events</h3><button class="button" id="reset">Reset filters</button></div>'}
  <div class="calendar-utilities">${disclosure('timeline-dates','Date range',dateControls,'calendar','',hasDates?'Active':'')}${disclosure('timeline-exports','Export, reminders & share',exportControls,'download')}</div>
- ${state.sourceFilter==='USA Combat Sports'?'<p class="muted">No dated USA Combat Sports event listings have been verified yet.</p>':''}${timelineChangesPanel()}${state.eventPeriod==='saved'?timelineEntryPlanPanel()+timelineComparePanel():''}${timelineConflictsPanel(today)}
+ ${state.sourceFilter==='USA Combat Sports'?'<p class="muted">No dated USA Combat Sports event listings have been verified yet.</p>':''}${timelineChangesPanel()}${state.eventPeriod==='saved'?timelineComparePanel():''}${timelineConflictsPanel(today)}
  </section>`;
 }
 
@@ -1167,6 +1209,8 @@ function bind(){
  const q=$('#search');if(q)q.oninput=e=>{state.query=e.target.value;clearTimeout(window.__q);window.__q=setTimeout(()=>{const results=$('#timelineResults');if(state.tab!=='events'||!results)return;rememberDisclosures();results.outerHTML=timelineResults();bind()},120)};
  const country=$('#countryFilter');if(country)country.onchange=()=>{state.countryFilter=country.value;state.eventMonth='';saveTimelinePreferences();render()};
  const clearTimeline=$('#clearTimelineFilters');if(clearTimeline)clearTimeline.onclick=resetTimelineFilters;
+ $$('[data-planning-destination]').forEach(button=>button.onclick=()=>openPlanningDestination(button.dataset.planningDestination));
+ const clearScope=$('#clearTimelineScope');if(clearScope)clearScope.onclick=clearTimelineScope;
  const f=$('#filter');if(f)f.onchange=e=>{state.filter=e.target.value;state.eventMonth='';saveTimelinePreferences();render()};
  const sf=$('#sourceFilter');if(sf)sf.onchange=e=>{state.sourceFilter=e.target.value;state.eventMonth='';saveTimelinePreferences();render()};
  const series=$('#seriesFilter');if(series)series.onchange=e=>{state.seriesFilter=e.target.value;state.eventMonth='';saveTimelinePreferences();render()};
