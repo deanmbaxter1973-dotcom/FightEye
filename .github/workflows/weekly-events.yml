@@ -24,6 +24,8 @@ jobs:
         run: python -m unittest discover -s scripts -p 'test_weekly_event_refresh.py'
       - name: Build iCloud subscription feed
         run: python scripts/build_calendar_feed.py
+      - name: Validate generated subscription feed
+        run: python -m unittest discover -s scripts -p 'test_calendar_feed.py'
       - name: Validate app data
         run: npm --prefix fighteye_v195_v196 run check
       - name: Publish verified updates

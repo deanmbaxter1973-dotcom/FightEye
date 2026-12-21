@@ -10,6 +10,7 @@ import "./design-system.css";
 import "./polish.css";
 import "./iphone.css";
 import "./install-app.css";
+import "./clarity-shell.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -22,7 +23,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FightEye Enterprise 14.10 — Event-First Fight Operations",
+  title: "FightEye Enterprise 14.11 — Clarity",
   description: "Fast, guided access to athletes, coaching, competitions, live fight operations and club management.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {capable:true,statusBarStyle:"black-translucent",title:"FightEye"},
@@ -38,7 +39,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#061832",
+  themeColor: "#101a2b",
   colorScheme: "dark",
 };
 

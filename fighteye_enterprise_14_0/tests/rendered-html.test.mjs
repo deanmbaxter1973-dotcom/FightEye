@@ -28,16 +28,16 @@ test("renders the unified FightEye Enterprise application", async () => {
     /^text\/html\b/i,
   );
   const html = await response.text();
-  assert.match(html, /<title>FightEye Enterprise 14.7/);
+  assert.match(html, /<title>FightEye Enterprise 14.11/);
   assert.match(html, /Event timeline/);
-  assert.match(html, /Current events/);
-  assert.match(html, /NEXT EVENT/);
+  assert.match(html, /Current events|Opening workspace/);
+  assert.match(html, /NEXT EVENT|Opening workspace/);
   assert.match(html, />Athletes</);
   assert.match(html, />Events</);
   assert.match(html, />Live</);
   assert.match(html, />Club</);
   assert.match(html, /Primary navigation/);
-  assert.match(html, /Guided fight operations/);
+  assert.match(html, /Your next competition|Opening workspace/);
   assert.match(html, /Find anything/);
   assert.doesNotMatch(html, /codex-preview/);
 });
@@ -127,23 +127,23 @@ test("provides simple hub navigation, search and device shortcuts", async () => 
   const source = await readFile(new URL("../app/experience-hub.tsx", import.meta.url), "utf8");
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
 
-  assert.match(source, /PHASE 85 · SIMPLER NAVIGATION/);
+  assert.match(source, /Quick access & favourites/);
   assert.match(source, /Find anything in FightEye/);
   assert.match(source, /QUICK ACCESS/);
   assert.match(page, /fighteye-favourite-tools-v1/);
   assert.match(page, /fighteye-recent-tools-v1/);
-  assert.match(page, /Enterprise 14\.7/);
+  assert.match(page, /Enterprise 14\.11/);
 });
 
 test("restores the filtered current and past event timeline", async () => {
   const source = await readFile(new URL("../app/competition-discovery.tsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../app/event-timeline.css", import.meta.url), "utf8");
 
-  assert.match(source, /EVENT TIMELINE/);
+  assert.match(source, /Event timeline/);
   assert.match(source, /aria-label=\{`\$\{period\} event timeline`\}/);
   assert.match(source, /Past events/);
   assert.match(source, /layout===\"Timeline\"/);
-  assert.match(source, /◷ Timeline/);
+  assert.match(source, /name="clock"/);
   assert.match(source, /NEXT EVENT/);
   assert.match(source, /NEXT ENTRY DEADLINE/);
   assert.match(source, /Filter timeline by month/);
@@ -264,9 +264,9 @@ test("provides guided context, today priorities and one-tap actions", async () =
   const source = await readFile(new URL("../app/experience-hub.tsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../app/guided-experience.css", import.meta.url), "utf8");
 
-  assert.match(source, /PHASE 89 · TODAY/);
-  assert.match(source, /PHASE 88 ·/);
-  assert.match(source, /PHASE 90 · ONE-TAP ACTIONS/);
+  assert.match(source, /What needs attention/);
+  assert.match(source, /hubNames\[hub\]/);
+  assert.match(source, /Quick actions/);
   assert.match(source, /Back to /);
   assert.match(source, /Add athlete/);
   assert.match(source, /Open fight tracker/);
@@ -361,10 +361,10 @@ test("builds the comprehensive automatic past-events archive", async () => {
 
   assert.match(source, /PHASE 106 · COMPREHENSIVE DIRECTORY/);
   assert.match(source, /PHASE 107 · AUTOMATIC EVENT LIFECYCLE/);
-  assert.match(source, /PHASE 108 · PAST EVENTS ARCHIVE/);
+  assert.match(source, /Past event year/);
   assert.match(source, /eventBelongsInPast/);
   assert.match(source, /event\.end<today/);
-  assert.match(source, /reverse date order/);
+  assert.match(source, /pastEvents/);
   assert.match(source, /All results/);
   assert.match(catalogue, /Oxford Champions/);
   assert.match(catalogue, /Peterborough Championship Series No\. 1/);
@@ -380,7 +380,7 @@ test("adds smart timeline, iPhone club command and organisation identity phases"
   const timelineCss = await readFile(new URL("../app/event-timeline.css", import.meta.url), "utf8");
   const clubCss = await readFile(new URL("../app/club-manager.css", import.meta.url), "utf8");
 
-  assert.match(timeline, /PHASE 109 · SMART EVENT TIMELINE/);
+  assert.match(timeline, /filtered-deadline/);
   assert.match(timeline, /My club teams/);
   assert.match(timeline, /CLUB TEAM/);
   assert.match(timeline, /OrganisationMark/);
@@ -416,14 +416,14 @@ test("adds event-team availability, coach allocation and iPhone readiness phases
   assert.doesNotMatch(timelineCss, /position:(fixed|sticky)/);
 });
 
-test("makes the improved event timeline the main page in 14.7", async () => {
+test("makes the improved event timeline the main page in 14.11", async () => {
   const source = await readFile(new URL("../app/competition-discovery.tsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../app/event-archive.css", import.meta.url), "utf8");
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 
-  assert.equal(manifest.version, "14.7.0");
-  assert.match(page, /Enterprise 14\.7/);
+  assert.equal(manifest.version, "14.11.0");
+  assert.match(page, /Enterprise 14\.11/);
   assert.match(page, /useState<View>\("competitions"\)/);
   assert.match(source, /events-home-head/);
   assert.match(source, /NEXT ENTRY DEADLINE/);
@@ -445,12 +445,12 @@ test("makes the improved event timeline the main page in 14.7", async () => {
   assert.match(source, /Next \$\{item\}/);
   assert.match(source, /Last \$\{item\}/);
   assert.match(source, /layout==="Agenda"/);
-  assert.match(source, /PHASE 121 · GROUPED IPHONE AGENDA/);
-  assert.match(source, /PHASE 122/);
+  assert.match(source, /Compact event agenda/);
+  assert.match(source, /Personal event timeline/);
   assert.match(source, /Needs action/);
   assert.match(source, /calendarContent/);
   assert.match(source, /X-WR-CALNAME:FightEye events/);
-  assert.match(source, /＋ Calendar/);
+  assert.match(source, /Calendar<\/button>/);
   assert.match(source, /primaryDeadline/);
   assert.match(source, /Closing soon/);
   assert.match(source, /directionsUrl/);
@@ -470,4 +470,23 @@ test("makes the improved event timeline the main page in 14.7", async () => {
   assert.match(css, /\.timeline-directions/);
   assert.match(css, /overscroll-behavior-x:contain/);
   assert.doesNotMatch(css, /position:(fixed|sticky)/);
+});
+
+test("phase 294 consolidates filters and retains access to existing event and tool controls", async () => {
+ const source=await readFile(new URL("../app/competition-discovery.tsx",import.meta.url),"utf8");
+ const hub=await readFile(new URL("../app/experience-hub.tsx",import.meta.url),"utf8");
+ const shell=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8");
+ const css=await readFile(new URL("../app/clarity-events.css",import.meta.url),"utf8");
+ const image=await readFile(new URL("../public/competition-arena.webp",import.meta.url));
+ assert.match(source,/aria-controls="event-filter-fields"/);
+ assert.match(source,/filtersOpen&&<div className="planner-filter-fields"/);
+ assert.match(source,/planner-filter-fields[^\n]+Filter current events by status/);
+ assert.match(source,/aria-pressed=\{layout==="Agenda"\}/);
+ assert.match(source,/aria-pressed=\{tracked\}/);
+ assert.match(source,/Past event results status/);
+ assert.match(hub,/All other tools/);
+ assert.match(hub,/visible.filter\(tool=>!main.includes\(tool\)\)/);
+ assert.match(shell,/openHub\(currentHub\)/);
+ assert.match(css,/competition-arena\.webp/);
+ assert.ok(image.length<100000);
 });

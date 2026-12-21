@@ -1,0 +1,49 @@
+/* Phase 294: calm, original FightEye visual hierarchy. Existing tool styles remain intact. */
+body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.workspace{background:#101a2b}
+.rail.simplifiedRail{background:#111b2a;border-color:#ffffff12;padding-top:22px}
+.simplifiedRail .brand{border:0;padding-bottom:24px}
+.simplifiedRail .brand img{border-radius:12px;flex-shrink:0}
+.simplifiedRail .brand b{font-size:19px;letter-spacing:-.04em}
+.simplifiedRail .brand small{font-size:10px;letter-spacing:0;text-transform:none}
+.simplifiedRail nav{gap:5px}
+.simplifiedRail nav button{min-height:48px;font-size:15px;padding:11px 12px;border-radius:12px;font-weight:550}
+.simplifiedRail nav button.active{background:#30405a;color:#fff}
+.simplifiedRail nav button.active>i{color:#f5ce69}
+.simplifiedRail nav em{background:none;color:#ff7b83;font-size:10px}
+.simplifiedRail .user{margin-top:auto;padding-top:18px}
+.workspace>header{align-items:center;gap:12px;margin-bottom:16px}
+.workspace>header h1{font-size:32px;line-height:1.15;letter-spacing:-.045em;font-weight:720}
+.workspace-brand{color:#9cadc1;text-transform:none;letter-spacing:0;font-weight:600;font-size:12px}
+.headActions button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.headActions svg,.planner-toolbar svg,.event-layout-switch svg,.calendar-pack svg,.timeline-actions svg{height:18px;width:18px;flex-shrink:0}
+.headActions .primary{background:#e6b94d;font-weight:650}
+.toolContext{border-color:#ffffff15;background:#162237;box-shadow:none}
+.toolContext>span{display:none}
+.toolContext button{font-weight:550}
+.clarity-hub .hubIntro{background:#1a293f;border-color:#ffffff16;padding:20px;gap:16px;align-items:center}
+.clarity-hub .hubIntro h2{font-size:25px;margin:0}
+.clarity-hub .hubIntro p{font-size:14px;margin:5px 0 0}
+.clarity-hub>h3{margin:24px 0 10px;font-size:16px;font-weight:650;color:#d9e3ef}
+.hub-search{display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid #ffffff26;border-radius:12px;background:#101a2b;min-width:0}
+.hub-search svg,.hubTool svg{width:20px;height:20px;flex-shrink:0}
+.hub-search input{min-width:0;width:100%;background:none;border:0;color:white;outline:none}
+.clarity-hub .hubTool{background:#18263b;border-color:#ffffff10;box-shadow:none}
+.clarity-hub .hubToolOpen>i{background:#344766;color:#e7edf8}
+.clarity-hub .hubToolOpen>svg{color:#aabbd2}
+.hubFavourite.active svg{fill:currentColor}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #f5ce69;outline-offset:3px}
+@media(max-width:900px) and (hover:none){
+ .workspace{background:#101a2b!important}
+ .workspace>header{background:#101a2b;margin-bottom:12px}
+ .workspace>header h1{font-size:24px;max-width:48vw}
+ .headActions .headerSearch{display:inline-flex;min-width:44px;padding:8px}
+ .headActions .headerSearch span{display:none}
+ .headActions .quickLaunch{padding:8px 10px;min-width:44px}
+ .headActions .quickLaunch span{display:none}
+ .mobileDock{background:#182333;border-color:#ffffff14;box-shadow:none}
+ .mobileDock button.active{background:#ffffff0d;color:#f4d27e}
+ .mobileMoreSheet,.mobileMoreHead{background:#1b283d}
+ .clarity-hub .hubIntro{display:grid;grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}

@@ -66,8 +66,8 @@ window.FIGHTEYE_EVENTS = [
     "flag": "🇮🇹",
     "city": "Jesolo",
     "venue": "Palazzo del Turismo",
-    "start": "2026-11-29",
-    "end": "2026-12-04",
+    "start": "2026-12-08",
+    "end": "2026-12-12",
     "closing": null,
     "collection": [
       "Featured",
@@ -87,7 +87,7 @@ window.FIGHTEYE_EVENTS = [
     "travel": "Flight to Venice",
     "sourceUrl": "https://www.sportdata.org/kickboxing/event_list_prod/events.html",
     "source": "Sportdata calendar",
-    "verifiedAt": "2026-12-07"
+    "verifiedAt": "2026-12-15"
   },
   {
     "id": "top-ten-norwegian-cup-2026",
@@ -97,8 +97,8 @@ window.FIGHTEYE_EVENTS = [
     "flag": "🇳🇴",
     "city": "See organiser listing",
     "venue": "See organiser listing",
-    "start": "2026-11-29",
-    "end": "2026-12-04",
+    "start": "2026-12-08",
+    "end": "2026-12-12",
     "closing": null,
     "collection": [
       "Europe"
@@ -115,7 +115,7 @@ window.FIGHTEYE_EVENTS = [
     "travel": "TBC",
     "sourceUrl": "https://www.sportdata.org/kickboxing/event_list_prod/events.html",
     "source": "Sportdata calendar",
-    "verifiedAt": "2026-12-07"
+    "verifiedAt": "2026-12-15"
   },
   {
     "id": "lithuania-open-2026",
@@ -237,8 +237,8 @@ window.FIGHTEYE_EVENTS = [
     "flag": "🇩🇪",
     "city": "See organiser listing",
     "venue": "See organiser listing",
-    "start": "2026-11-29",
-    "end": "2026-12-04",
+    "start": "2026-12-08",
+    "end": "2026-12-12",
     "closing": null,
     "collection": [
       "Europe"
@@ -255,7 +255,7 @@ window.FIGHTEYE_EVENTS = [
     "travel": "TBC",
     "sourceUrl": "https://www.sportdata.org/kickboxing/event_list_prod/events.html",
     "source": "Sportdata calendar",
-    "verifiedAt": "2026-12-07"
+    "verifiedAt": "2026-12-15"
   },
   {
     "id": "belgrade-trophy-2026",
@@ -459,8 +459,8 @@ window.FIGHTEYE_EVENTS = [
     "flag": "🇩🇪",
     "city": "See organiser listing",
     "venue": "See organiser listing",
-    "start": "2026-11-29",
-    "end": "2026-12-04",
+    "start": "2026-12-08",
+    "end": "2026-12-12",
     "closing": null,
     "collection": [
       "Europe"
@@ -477,7 +477,7 @@ window.FIGHTEYE_EVENTS = [
     "travel": "TBC",
     "sourceUrl": "https://www.sportdata.org/kickboxing/event_list_prod/events.html",
     "source": "Sportdata calendar",
-    "verifiedAt": "2026-12-07"
+    "verifiedAt": "2026-12-15"
   },
   {
     "id": "ypres-open-cup-2026",
@@ -543,8 +543,8 @@ window.FIGHTEYE_EVENTS = [
     "flag": "🇲🇰",
     "city": "Skopje",
     "venue": "See organiser listing",
-    "start": "2026-11-29",
-    "end": "2026-12-04",
+    "start": "2026-12-08",
+    "end": "2026-12-12",
     "closing": null,
     "collection": [
       "Europe"
@@ -561,7 +561,7 @@ window.FIGHTEYE_EVENTS = [
     "travel": "TBC",
     "sourceUrl": "https://www.sportdata.org/kickboxing/event_list_prod/events.html",
     "source": "Sportdata calendar",
-    "verifiedAt": "2026-12-07"
+    "verifiedAt": "2026-12-15"
   },
   {
     "id": "westfalen-open-cup-2026",
@@ -729,7 +729,7 @@ window.FIGHTEYE_EVENTS = [
     "travel": "TBC",
     "sourceUrl": "https://www.sportdata.org/kickboxing/set-online/veranstaltung_info_main.php?active_menu=calendar&vernr=2865",
     "source": "Sportdata calendar",
-    "verifiedAt": "2026-12-09"
+    "verifiedAt": "2026-12-21"
   },
   {
     "id": "chikudo-cup-2027",
@@ -741,7 +741,7 @@ window.FIGHTEYE_EVENTS = [
     "venue": "GZ Resch",
     "start": "2027-02-27",
     "end": "2027-02-27",
-    "closing": null,
+    "closing": "2027-02-22",
     "collection": [
       "Europe"
     ],
@@ -752,12 +752,12 @@ window.FIGHTEYE_EVENTS = [
     "weather": "TBC",
     "distance": "TBC",
     "image": "linear-gradient(135deg,#123b70,#38bdf8)",
-    "registration": "#",
+    "registration": "https://www.sportdata.org/kickboxing/set-online/veranstaltung_info_main.php?active_menu=calendar&vernr=2938",
     "hotel": "TBC",
     "travel": "TBC",
     "sourceUrl": "https://www.sportdata.org/kickboxing/set-online/veranstaltung_info_main.php?active_menu=calendar&vernr=2938",
     "source": "Sportdata calendar",
-    "verifiedAt": "2026-12-09"
+    "verifiedAt": "2026-12-21"
   },
   {
     "id": "yokoso-dutch-open-2027",
@@ -797,7 +797,7 @@ window.FIGHTEYE_EVENTS = [
     "registration": "#",
     "hotel": "TBC",
     "travel": "TBC",
-    "verifiedAt": "2026-12-07",
+    "verifiedAt": "2026-12-15",
     "id": "wko-british-open-2026",
     "name": "2026 WKO British Open Championships",
     "org": "WKO",
@@ -825,7 +825,7 @@ window.FIGHTEYE_EVENTS = [
     "registration": "#",
     "hotel": "TBC",
     "travel": "TBC",
-    "verifiedAt": "2026-12-07",
+    "verifiedAt": "2026-12-15",
     "id": "titans-collide-open-2026",
     "name": "Titans Collide Open 2026",
     "org": "Titans Collide",
@@ -1024,7 +1024,7 @@ window.FIGHTEYE_EVENTS = [
     "registration": "#",
     "hotel": "TBC",
     "travel": "TBC",
-    "verifiedAt": "2026-12-07",
+    "verifiedAt": "2026-12-15",
     "id": "wku-english-open-2027",
     "name": "WKU English Open 2027",
     "org": "WKU",
@@ -1053,7 +1053,7 @@ window.FIGHTEYE_EVENTS = [
     "registration": "#",
     "hotel": "TBC",
     "travel": "TBC",
-    "verifiedAt": "2026-12-07",
+    "verifiedAt": "2026-12-15",
     "id": "wko-english-open-2027",
     "name": "2027 WKO English Open Championships",
     "org": "WKO",
@@ -1082,7 +1082,7 @@ window.FIGHTEYE_EVENTS = [
     "registration": "#",
     "hotel": "TBC",
     "travel": "TBC",
-    "verifiedAt": "2026-12-07",
+    "verifiedAt": "2026-12-15",
     "id": "wko-worlds-2027",
     "name": "2027 WKO Open World Championships",
     "org": "WKO",
@@ -1111,7 +1111,7 @@ window.FIGHTEYE_EVENTS = [
     "registration": "#",
     "hotel": "TBC",
     "travel": "TBC",
-    "verifiedAt": "2026-12-07",
+    "verifiedAt": "2026-12-15",
     "id": "wko-ringsports-2027",
     "name": "2027 WKO National Ringsports Championships",
     "org": "WKO",
@@ -1140,7 +1140,7 @@ window.FIGHTEYE_EVENTS = [
     "registration": "#",
     "hotel": "TBC",
     "travel": "TBC",
-    "verifiedAt": "2026-12-07",
+    "verifiedAt": "2026-12-15",
     "id": "exeter-open-2026",
     "name": "Exeter Open Kickboxing Championship",
     "org": "Exeter Open",
@@ -1169,7 +1169,7 @@ window.FIGHTEYE_EVENTS = [
     "registration": "#",
     "hotel": "TBC",
     "travel": "TBC",
-    "verifiedAt": "2026-12-07",
+    "verifiedAt": "2026-12-15",
     "id": "afmo-british-open-2026",
     "name": "AFMO British Open K1 & Muay Thai Championships 2026",
     "org": "AFMO",
@@ -1227,7 +1227,7 @@ window.FIGHTEYE_EVENTS = [
     "registration": "#",
     "hotel": "TBC",
     "travel": "TBC",
-    "verifiedAt": "2026-12-07",
+    "verifiedAt": "2026-12-15",
     "id": "iska-british-open-2026",
     "name": "ISKA British Open 2026",
     "org": "ISKA",
