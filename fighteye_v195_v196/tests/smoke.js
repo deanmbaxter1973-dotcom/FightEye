@@ -369,3 +369,13 @@ assert(timeline.eventsView().includes('Showing 0 of '));
 assert(timeline.eventsView().includes('id="exportPlannerSummary" disabled'));
 assert(!decodeURIComponent(timeline.shareTimelineUrl('https://example.test/',timeline.state)).includes('not-a-real-competition'));
 console.log('Timeline phases 291–293 passed: combined planner search, deadline review and scoped summary export.');
+
+timeline.state.eventFiltersOpen=true;timeline.state.timelineOptionsOpen=true;
+const cleanView=timeline.eventsView();
+for(const id of ['search','filter','sourceFilter','seriesFilter','kindFilter','countryFilter','timelineLayout','timelineMonth','timelineFrom','timelineTo','exportTimelineCalendar','exportTimelineReminders','copyTimelineView']){
+ assert.equal((cleanView.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id+' remains reachable once');
+}
+assert(cleanView.includes('id="eventFilters" open'));
+assert(cleanView.includes('id="timelineOptions" open'));
+for(const tab of ['events','club','passport','travel','more','settings'])assert(timeline.nav().includes('data-tab="'+tab+'"'));
+console.log('Interface v294 passed: all event controls and navigation destinations retained.');
