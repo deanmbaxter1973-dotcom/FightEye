@@ -351,7 +351,7 @@ body.light{--bg:#f4f6fa;--bg2:#e7edf5;--card:#fff;--card2:#eaf0f7;--line:#d5dfe9
 .icon-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:10px!important;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text)}
 .icon-action{display:inline-flex;align-items:center;justify-content:center;gap:7px}
 :where(button,a,input,select,textarea,summary):focus-visible{outline:3px solid var(--blue)!important;outline-offset:3px}
-.competition-intro{min-height:126px;display:flex;align-items:center;border-radius:22px;overflow:hidden;background:linear-gradient(90deg,#081321ed 0%,#081321a8 43%,#08132112 100%),url('assets/competition-arena.webp') right 52%/cover no-repeat;color:#fff;padding:20px 24px}
+.competition-intro{min-height:126px;display:flex;align-items:center;border-radius:22px;overflow:hidden;background-color:#081321;background-image:linear-gradient(90deg,#081321f5 0%,#081321db 43%,#08132112 100%),url('assets/competition-arena.webp');background-repeat:no-repeat;background-size:100% 100%,410px auto;background-position:center,right 36%;color:#fff;padding:20px 24px}
 .intro-copy h2{font-size:clamp(25px,3.6vw,38px);line-height:1.05;letter-spacing:-.045em;margin:0 0 5px;font-weight:760;color:#fff}
 .intro-copy p{font-size:14px;color:#d7e3f0;margin:0}
 .calendar-search{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:9px;margin:14px 0 0}
@@ -380,7 +380,7 @@ select.search{color-scheme:dark}body.light select.search{color-scheme:light}
 .section-head h2,.page-heading h2{letter-spacing:-.035em;font-size:clamp(22px,3vw,30px);margin:0 0 2px;line-height:1.2}
 .section-head small,.section small{color:var(--muted)}
 .competition-calendar{margin-top:18px}
-.timeline-heading{margin-bottom:12px}
+.timeline-heading{margin-bottom:12px}.timeline-heading>div{flex:1;min-width:0}.timeline-heading>#refreshEvents{flex:0 0 44px;width:44px;height:44px}
 .timeline-heading h2{font-size:22px;font-weight:740}
 .event-period{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:5px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:13px;scrollbar-width:none;overscroll-behavior-x:contain}
 .event-period::-webkit-scrollbar{display:none}
@@ -461,12 +461,12 @@ select.search{color-scheme:dark}body.light select.search{color-scheme:light}
 .light .search,.light .budget{background:var(--input-bg);color:var(--text);border-color:var(--line)}
 .light .nav button.active{color:var(--text)}
 .light .event-art .status,.light .event-art .logo-pill{color:#fff}
-@media(min-width:800px){.competition-intro{background-position:right 56%;min-height:148px}.carousel>.event-card{flex-basis:360px}.calendar-utilities{grid-template-columns:1fr 1fr}.filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:800px){.competition-intro{min-height:148px;background-size:100% 100%,460px auto;background-position:center,right 30%}.carousel>.event-card{flex-basis:360px}.calendar-utilities{grid-template-columns:1fr 1fr}.filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){
  .app-shell{padding-left:14px;padding-right:14px;padding-bottom:104px}
  .topbar{margin:0 -14px 10px;padding:10px 14px}
  .brand h1{font-size:21px}.brand small{font-size:10px}
- .competition-intro{min-height:105px;padding:16px;background-position:right center}
+ .competition-intro{min-height:105px;padding:16px;background-size:100% 100%,250px auto;background-position:center,right 35%}
  .intro-copy h2{font-size:28px}
  .calendar-search{margin-top:11px}
  .search-with-icon .search{font-size:16px}
