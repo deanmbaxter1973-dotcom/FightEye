@@ -17,7 +17,7 @@ assert.strictEqual(events.find(e=>e.id==='kbgb-tatami-squad-nov-2026').access,'E
 assert.strictEqual(events.find(e=>e.id==='bristol-open-2026').start,'2026-10-23','Bristol Open uses published date');
 const store=new Map();
 const context={window:{FIGHTEYE_EVENTS:events,FIGHTEYE_ATHLETES:[{id:'test-athlete',name:'Test Athlete',ranking:'Cadet',weight:'42 kg'}],addEventListener:()=>{},webkit:{messageHandlers:{fighteyeHealth:{postMessage:()=>{}}}}},document:{getElementById:()=>({}),querySelector:()=>null,querySelectorAll:()=>[]},localStorage:{getItem:key=>store.get(key)||null,setItem:(key,value)=>store.set(key,value)},URLSearchParams,navigator:{userAgent:'Mozilla/5.0 (iPhone) AppleWebKit Safari',standalone:false},URL,setTimeout:()=>1,clearTimeout:()=>{}};
-vm.runInNewContext(app.replace('})();','globalThis.__events={statusFor,eventsView,timelineCalendarDays,adjacentTimelineMonth,timelineDayAgenda,readTimelinePlans,timelinePlannerRows,timelinePlannerDeadlines,timelinePlannerClashes,timelinePlannerShown,timelinePlannerReview,timelinePlannerReport,bind,timelineEventLinks,timelineComparison,timelineChangeGroups,eventDeadlineCalendarText,timelineQuickRange,savedTimelineConflicts,shareTimelineUrl,readSharedTimeline,timelineMatches,timelineSelection,eventCalendarText,timelineMonthGroups,timelineEntryLabel,ukTimelineDay,timelinePreferences,readTimelinePreferences,saveTimelinePreferences,settingsView,clubView,passportView,nav,registrationOpen,calendarText,installGuide,sportdataId,parseSportdataLink,buildSportdataEvent,competitionSchedule,filterFightDayBouts,fightResultsSummary,fightResultsReport,priorityFightBouts,fightDayBriefing,saveStore,events,shiftBoutTime,markBoutChecked,fightDayGroup,boutCheckText,clubWebsite,parseHealthWeightXML,receiveHealthResult,validateWeightBackup,visibleWeights,weightText,state};})();'),context);
+vm.runInNewContext(app.replace('})();','globalThis.__events={statusFor,eventsView,timelineCalendarDays,adjacentTimelineMonth,timelineDayAgenda,readTimelinePlans,timelinePlannerRows,timelinePlannerDeadlines,timelinePlannerClashes,timelinePlannerShown,timelinePlannerReview,timelinePlannerReport,bind,timelineEventLinks,timelineComparison,timelineChangeGroups,eventDeadlineCalendarText,timelineQuickRange,savedTimelineConflicts,shareTimelineUrl,readSharedTimeline,timelineMatches,timelineSelection,eventCalendarText,timelineMonthGroups,timelineEntryLabel,ukTimelineDay,timelinePreferences,readTimelinePreferences,saveTimelinePreferences,settingsView,clubView,passportView,nav,moreView,header,registrationOpen,calendarText,installGuide,sportdataId,parseSportdataLink,buildSportdataEvent,competitionSchedule,filterFightDayBouts,fightResultsSummary,fightResultsReport,priorityFightBouts,fightDayBriefing,saveStore,events,shiftBoutTime,markBoutChecked,fightDayGroup,boutCheckText,clubWebsite,parseHealthWeightXML,receiveHealthResult,validateWeightBackup,visibleWeights,weightText,state};})();'),context);
 const official='https://www.sportdata.org/kickboxing/sportsid/veranstaltung_info_main.php?vernr=2488';
 const timetable='https://www.sportdata.org/setglinc/dtm/dtm_timetable.php?eventid=2488&system=kickboxing';
 assert.strictEqual(context.__events.parseSportdataLink(official).id,'2488','official event URL accepted');
@@ -65,6 +65,29 @@ context.__events.saveStore();
 assert.strictEqual(JSON.parse(store.get('fighteye-v192')).competitionEventId,custom.id,'selected event persists');
 
 assert.strictEqual(context.__events.statusFor({start:'2099-01-01',end:'2099-01-02',closing:null}),'Date confirmed • entry TBC');
+// v295: core features remain visible or available through accessible disclosures.
+const presentation=context.__events;
+const snapshot={eventPeriod:presentation.state.eventPeriod,eventLayout:presentation.state.eventLayout,
+  filter:presentation.state.filter,sourceFilter:presentation.state.sourceFilter,seriesFilter:presentation.state.seriesFilter,kindFilter:presentation.state.kindFilter,countryFilter:presentation.state.countryFilter};
+Object.assign(presentation.state,{eventPeriod:'all',eventLayout:'cards',filter:'All',sourceFilter:'All sources',seriesFilter:'All organisers',kindFilter:'All activities',countryFilter:''});
+const redesign= presentation.eventsView();
+for(const id of ['search','filter','sourceFilter','seriesFilter','kindFilter','countryFilter','timelineMonth','timelineLayout','timelineFrom','timelineTo','exportTimelineCalendar','exportTimelineReminders','timelineShareLink','timelinePrevious','timelineNext']) {
+  assert(redesign.includes('id="'+id+'"'),'redesign retains '+id);
+}
+assert(redesign.indexOf('id="timelineTrack"')<redesign.indexOf('id="exportTimelineCalendar"'),'competition cards precede export controls');
+assert(redesign.includes('Swipe to explore'),'swipe assistance visible');
+assert(redesign.includes('data-disclosure-key="event-filters"'),'advanced filters reachable');
+assert(redesign.includes('data-disclosure-key="timeline-dates"'),'date controls reachable');
+assert(redesign.includes('data-disclosure-key="timeline-exports"'),'exports and reminders reachable');
+presentation.state.disclosures.add('event-filters');
+assert(presentation.eventsView().includes('data-disclosure-key="event-filters" open'),'filter disclosure retains its open state');
+presentation.state.disclosures.delete('event-filters');
+for(const route of ['events','club','passport','travel','more','settings']) assert(presentation.nav().includes('data-tab="'+route+'"'),'navigation retains '+route);
+for(const route of ['analytics','rankings','replay','parent','sync','integrations','admin','backend','production']) assert(presentation.moreView().includes('data-tab="'+route+'"'),'specialist module retained: '+route);
+assert(presentation.nav().includes('<svg'),'clear navigation icons included');
+assert(presentation.header().includes('assets/icon-192.png'),'existing brand image retained');
+Object.assign(presentation.state,snapshot);
+console.log('Phase 295 checks passed: calendar first, filters, exports and complete navigation retained.');
 assert(context.__events.eventsView().includes('data-event-period="past"'),'past events tab present');
 assert(context.__events.eventsView().includes('data-event-period="open"'),'registration tab present');
 assert(context.__events.eventsView().includes('data-calendar='),'calendar action on event cards');
