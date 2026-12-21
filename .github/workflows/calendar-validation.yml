@@ -1,0 +1,27 @@
+name: Competition calendar validation
+on:
+  pull_request:
+    paths:
+      - 'scripts/weekly_event_refresh.py'
+      - 'scripts/test_weekly_event_refresh.py'
+      - 'scripts/build_calendar_feed.py'
+      - 'scripts/test_calendar_feed.py'
+      - 'fighteye_v195_v196/**'
+      - '.github/workflows/calendar-validation.yml'
+permissions:
+  contents: read
+jobs:
+  calendar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate refresh safeguards and calendar feed
+        run: python -m unittest discover -s scripts -p 'test_*.py'
+      - name: Validate app data and application behaviour
+        run: npm --prefix fighteye_v195_v196 run check
