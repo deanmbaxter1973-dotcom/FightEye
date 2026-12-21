@@ -577,3 +577,31 @@ select.search{color-scheme:dark}body.light select.search{color-scheme:light}
  .event-detail-actions{gap:6px}.event-detail-actions button{min-height:64px;font-size:11px}
 }
 @media(max-width:350px){.event-detail-facts,.travel-notes{grid-template-columns:1fr}.event-detail-actions button{font-size:10px}}
+
+/* v298 — individually saved trip budgets and packing progress. */
+.travel-planning-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;margin-bottom:14px}
+.travel-plan-card{min-width:0;display:grid;gap:12px}
+.travel-plan-card-heading{display:flex;align-items:center;gap:10px}
+.travel-plan-card-heading h3{font-size:18px;margin:0 0 3px;letter-spacing:-.02em}
+.travel-plan-card-heading small{font-size:12px}
+.travel-plan-icon{display:grid;place-items:center;flex:0 0 40px;height:40px;border-radius:11px;background:var(--active-bg);color:var(--blue)}
+.travel-total{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:13px;background:var(--surface-raised)}
+.travel-total strong{font-size:25px;letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:var(--text)}
+.travel-total small{font-size:12px;color:var(--muted)}
+.travel-budget-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.travel-budget-field{display:grid;gap:5px;min-width:0;font-size:13px;color:var(--muted)}
+.travel-currency{display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:12px;background:var(--input-bg);padding:0 10px;min-height:44px;min-width:0}
+.travel-currency>span{color:var(--muted)}
+.travel-currency input.budget{border:0;margin:0;padding:10px 0;background:transparent;color:var(--text);width:100%;min-width:0;font-size:16px;box-shadow:none}
+.light .travel-currency input.budget{background:transparent;color:var(--text)}
+.packing-progress{width:100%;height:9px;accent-color:var(--blue);border-radius:9px;overflow:hidden;background:var(--line);border:0}
+.packing-progress::-webkit-progress-bar{background:var(--line);border-radius:9px}
+.packing-progress::-webkit-progress-value{background:var(--blue);border-radius:9px}
+.packing-list{display:grid;border:1px solid var(--line);border-radius:13px;overflow:hidden}
+.packing-item{display:flex;align-items:center;gap:11px;min-height:44px;padding:9px 11px;border-bottom:1px solid var(--line);cursor:pointer;color:var(--text)}
+.packing-item:last-child{border:0}
+.packing-item input{width:19px;height:19px;margin:0;flex:0 0 19px;accent-color:var(--blue)}
+.packing-item.packed>span{color:var(--muted);text-decoration:line-through}
+.travel-template{margin:12px 0}
+.travel-template p{font-size:13px;line-height:1.5;margin:0 0 12px}
+@media(max-width:650px){.travel-planning-grid{grid-template-columns:1fr;gap:10px}.travel-plan-card{padding:14px}.travel-total strong{font-size:24px}}

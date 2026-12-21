@@ -1,13 +1,15 @@
 (function(){
 'use strict';
-const VERSION='v297';
+const VERSION='v298';
+const TRAVEL_BUDGET_DEFAULTS={travel:180,hotel:240,entry:90,food:80};
+const TRAVEL_PACK_ITEMS={documents:'Passport/licence',uniform:'Uniform',equipment:'Gloves and footpads',food:'Water and food',chargers:'Chargers',medication:'Medication'};
 const ENTRY_PLAN_STAGES={considering:'Considering',ready:'Ready to enter',entered:'Entered',skipping:'Skipping'};
 const ICLOUD_FEED='https://raw.githubusercontent.com/deanmbaxter1973-dotcom/FightEye/main/fighteye_v195_v196/data/events.ics';
 const UK_TIMELINE_DATE=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
 const events=(window.FIGHTEYE_EVENTS||[]).map(e=>({...e,status:statusFor(e)})).sort((a,b)=>new Date(a.start)-new Date(b.start));
 const athletes=[...(window.FIGHTEYE_ATHLETES||[])];
 const persisted=readStore();
-const state={tab:'events',apiHealth:'Not checked',syncReport:null,integrationSource:'All',analyticsAthlete:persisted.analyticsAthlete||athletes[0]?.id||'',analyticsGoal:persisted.analyticsGoal||'Ranking',productionReport:null,query:'',filter:'All',sourceFilter:'All sources',seriesFilter:'All organisers',kindFilter:'All activities',saved:new Set(persisted.saved||['gb-grand-slam-2-2026','wku-worlds-2026']),budget:persisted.budget||{travel:180,hotel:240,entry:90,food:80},attendance:persisted.attendance||{},parentAthlete:persisted.parentAthlete||athletes[0]?.id||'',rankFinish:1,adminEvents:persisted.adminEvents||[],toast:'',weightRange:['30','90','365','all'].includes(persisted.weightRange)?persisted.weightRange:'90',weightUnit:persisted.weightUnit==='lb'?'lb':'kg'};
+const state={tab:'events',apiHealth:'Not checked',syncReport:null,integrationSource:'All',analyticsAthlete:persisted.analyticsAthlete||athletes[0]?.id||'',analyticsGoal:persisted.analyticsGoal||'Ranking',productionReport:null,query:'',filter:'All',sourceFilter:'All sources',seriesFilter:'All organisers',kindFilter:'All activities',saved:new Set(persisted.saved||['gb-grand-slam-2-2026','wku-worlds-2026']),budget:normaliseTravelBudget(persisted.budget,TRAVEL_BUDGET_DEFAULTS),attendance:persisted.attendance||{},parentAthlete:persisted.parentAthlete||athletes[0]?.id||'',rankFinish:1,adminEvents:persisted.adminEvents||[],toast:'',weightRange:['30','90','365','all'].includes(persisted.weightRange)?persisted.weightRange:'90',weightUnit:persisted.weightUnit==='lb'?'lb':'kg'};
 state.groups=Array.isArray(persisted.groups)&&persisted.groups.length?persisted.groups:[{id:'prestige-martial-arts',name:'Prestige Martial Arts',kind:'club',country:'United Kingdom',memberIds:athletes.map(a=>a.id)}];
 state.customAthletes=Array.isArray(persisted.customAthletes)?persisted.customAthletes:[];
 for(const athlete of state.customAthletes)if(athlete?.id){const existing=athletes.find(a=>a.id===athlete.id);if(existing)Object.assign(existing,athlete);else athletes.push(athlete)}
@@ -31,7 +33,7 @@ const initialTimeline=typeof location==='undefined'?null:readSharedTimeline(loca
 if(initialTimeline)Object.assign(state,initialTimeline);
 state.eventChanges=readEventChanges();
 state.disclosures=new Set();
-state.detailEventId='';state.detailTrigger=null;state.travelEventId='';
+state.detailEventId='';state.detailTrigger=null;state.travelEventId='';state.travelPlans=readTravelPlans(persisted.travelPlans,state.budget);
 try{if(localStorage.getItem('fighteye-theme')==='light')document.body?.classList.add('light')}catch{}
 state.adminEvents.forEach(e=>{if(!events.some(x=>x.id===e.id))events.push({...e,status:statusFor(e)});});
 events.sort((a,b)=>new Date(a.start)-new Date(b.start));
@@ -143,7 +145,7 @@ function injuryPanel(group,members){
  return `<section class="panel injury-panel"><div class="section-head"><div><h3>Injury tracker • ${esc(athletes.find(a=>a.id===state.injuryAthleteId)?.name||group.name)}</h3><small>${records.filter(x=>x.status!=='Cleared').length} active or awaiting review</small></div><button class="ghost" id="injuryLock">Lock</button></div><p class="muted">Stored only in this browser and never sent to FightEye servers. A follow-up date does not clear an athlete to train or compete. Confirm decisions with an appropriate clinician.</p>${members.length?`<form id="injuryForm" class="injury-form"><h4>Add injury</h4><label>Athlete<select class="budget" name="athleteId" required>${members.filter(a=>!state.injuryAthleteId||a.id===state.injuryAthleteId).map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></label><label>Date noted<input class="budget" name="date" type="date" required value="${new Date().toLocaleDateString('en-CA',{timeZone:'Europe/London'})}"></label><label>Area / injury<input class="budget" name="area" maxlength="80" required placeholder="e.g. ankle"></label><label>Severity<select class="budget" name="severity" required><option value="Unspecified">Not assessed</option><option value="Mild">Mild</option><option value="Moderate">Moderate</option><option value="Severe">Severe</option></select></label><label>Treatment / care given<textarea class="budget" name="treatment" maxlength="500" rows="3" placeholder="Record care given or advice received"></textarea></label><label>Expected time out<input class="budget" name="duration" type="number" min="0" max="3650" step="1" placeholder="Number"></label><label>Unit<select class="budget" name="durationUnit"><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></label><label>Brief note<textarea class="budget" name="note" maxlength="500" rows="3" placeholder="What was reported?"></textarea></label><label>Follow-up date (optional)<input class="budget" name="reviewDate" type="date"></label><button class="button" type="submit">Save injury record</button></form>`:'<p>Add an athlete to this club or team before logging an injury.</p>'}<div class="injury-list">${records.length?records.map(x=>{const a=athletes.find(y=>y.id===x.athleteId);return `<article class="injury-record"><strong>${esc(a?.name||'Former member')} • ${esc(x.area)}</strong><small>${esc(x.date)}${x.reviewDate?' • Follow-up '+esc(x.reviewDate):''}</small><div class="injury-facts"><span>Severity: <b>${esc(x.severity||'Not assessed')}</b></span><span>Expected time out: <b>${x.duration!==undefined&&x.duration!==''?`${esc(x.duration)} ${esc(x.durationUnit||'days')}`:'Not recorded'}</b></span>${x.resolvedDate?`<span>Actual length: <b>${Math.max(0,Math.round((Date.parse(x.resolvedDate+'T12:00:00Z')-Date.parse(x.date+'T12:00:00Z'))/86400000))} days</b></span>`:''}</div><p><b>Treatment / care:</b> ${esc(x.treatment||'Not recorded')}</p><p>${esc(x.note||'No further note')}</p><label>Resolved date (optional)<input class="budget" type="date" data-injury-resolved="${esc(x.id)}" value="${esc(x.resolvedDate||'')}" min="${esc(x.date)}"></label><label>Status<select class="budget" data-injury-status="${esc(x.id)}">${['Active','Modified training','Awaiting review','Cleared'].map(v=>`<option ${x.status===v?'selected':''}>${v}</option>`).join('')}</select></label><button class="ghost" data-delete-injury="${esc(x.id)}">Delete record</button></article>`}).join(''):'<p class="muted">No injury records for this club or team.</p>'}</div></section>`;
 }
 function readStore(){try{return JSON.parse(localStorage.getItem('fighteye-v192')||'{}')}catch{return{}}}
-function saveStore(){localStorage.setItem('fighteye-v192',JSON.stringify({saved:[...state.saved],budget:state.budget,attendance:state.attendance,parentAthlete:state.parentAthlete,adminEvents:state.adminEvents,analyticsAthlete:state.analyticsAthlete,analyticsGoal:state.analyticsGoal,groups:state.groups,competitionPlans:state.competitionPlans,competitionEventId:state.competitionEventId,customAthletes:state.customAthletes,selectedGroup:state.selectedGroup,rosterCache:state.rosterCache,weightRange:state.weightRange,weightUnit:state.weightUnit,rosterReviews:state.rosterReviews}));}
+function saveStore(){localStorage.setItem('fighteye-v192',JSON.stringify({saved:[...state.saved],budget:state.budget,travelPlans:Object.fromEntries(state.travelPlans),attendance:state.attendance,parentAthlete:state.parentAthlete,adminEvents:state.adminEvents,analyticsAthlete:state.analyticsAthlete,analyticsGoal:state.analyticsGoal,groups:state.groups,competitionPlans:state.competitionPlans,competitionEventId:state.competitionEventId,customAthletes:state.customAthletes,selectedGroup:state.selectedGroup,rosterCache:state.rosterCache,weightRange:state.weightRange,weightUnit:state.weightUnit,rosterReviews:state.rosterReviews}));}
 function seedBristolPrestigeEntry(){
  const marker='fighteye-bristol-prestige-2026-v1';
  if(localStorage.getItem(marker)==='done')return;
@@ -600,7 +602,7 @@ function timelineResults(){
 
 
 const PROFILE_BACKUP_SCHEMA='fighteye-profile-v1';
-function profileSnapshot(){const profile={...persisted,groups:state.groups,competitionPlans:state.competitionPlans,customAthletes:state.customAthletes,selectedGroup:state.selectedGroup,saved:[...state.saved],budget:state.budget,attendance:state.attendance,adminEvents:state.adminEvents,parentAthlete:state.parentAthlete,analyticsAthlete:state.analyticsAthlete,analyticsGoal:state.analyticsGoal,weightRange:state.weightRange,weightUnit:state.weightUnit};return {schema:PROFILE_BACKUP_SCHEMA,createdAt:new Date().toISOString(),profile,weights:state.weightRecords}}
+function profileSnapshot(){const profile={...persisted,groups:state.groups,competitionPlans:state.competitionPlans,customAthletes:state.customAthletes,selectedGroup:state.selectedGroup,saved:[...state.saved],budget:state.budget,travelPlans:Object.fromEntries(state.travelPlans),attendance:state.attendance,adminEvents:state.adminEvents,parentAthlete:state.parentAthlete,analyticsAthlete:state.analyticsAthlete,analyticsGoal:state.analyticsGoal,weightRange:state.weightRange,weightUnit:state.weightUnit};return {schema:PROFILE_BACKUP_SCHEMA,createdAt:new Date().toISOString(),profile,weights:state.weightRecords}}
 function validateProfileSnapshot(snapshot){
  if(snapshot?.schema!==PROFILE_BACKUP_SCHEMA||!snapshot.profile||typeof snapshot.profile!=='object'||Array.isArray(snapshot.profile)||!snapshot.weights||typeof snapshot.weights!=='object'||Array.isArray(snapshot.weights))throw new Error('This is not a FightEye profile backup.');
  const {groups,customAthletes}=snapshot.profile;
@@ -639,13 +641,54 @@ function eventLocation(e){
  const parts=[e.venue,e.city,e.country].filter(Boolean);
  return [...new Set(parts)].join(' · ')||'Location TBC';
 }
+function travelAmount(value){
+ if(value===null||typeof value==='boolean'||typeof value==='object'||(typeof value==='string'&&!value.trim()))return null;
+ const n=Number(value);return Number.isFinite(n)&&n>=0&&n<=1000000?Math.round(n*100)/100:null;
+}
+function normaliseTravelBudget(value,template=TRAVEL_BUDGET_DEFAULTS){
+ return Object.fromEntries(Object.keys(TRAVEL_BUDGET_DEFAULTS).map(key=>[key,travelAmount(value?.[key])??travelAmount(template?.[key])??TRAVEL_BUDGET_DEFAULTS[key]]));
+}
+function readTravelPlans(value,template=TRAVEL_BUDGET_DEFAULTS){
+ if(!value||typeof value!=='object'||Array.isArray(value))return new Map();
+ return new Map(Object.entries(value).slice(0,1000).filter(([id,plan])=>id.length>0&&id.length<=160&&plan&&typeof plan==='object'&&!Array.isArray(plan)).map(([id,plan])=>[id,{budget:normaliseTravelBudget(plan.budget,template),packed:[...new Set(Array.isArray(plan.packed)?plan.packed.filter(key=>typeof key==='string'&&Object.hasOwn(TRAVEL_PACK_ITEMS,key)):[])]}]));
+}
+function travelPlanFor(id,plans=state.travelPlans,template=state.budget){
+ const plan=plans.get(id);return {budget:normaliseTravelBudget(plan?.budget,template),packed:[...(plan?.packed||[])]};
+}
+function travelBudgetTotal(budget){
+ return Math.round(Object.values(budget).reduce((total,n)=>total+n,0)*100)/100;
+}
+function travelMoney(amount){return new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(amount)}
+function updateTravelPlan(id,kind,key,value){
+ if(!events.some(e=>e.id===id&&eventDates(e)!=='Dates TBC'))return false;
+ const plan=travelPlanFor(id),before=state.travelPlans;
+ if(kind==='budget'&&Object.hasOwn(TRAVEL_BUDGET_DEFAULTS,key)){
+  const amount=travelAmount(value);if(amount===null)return false;plan.budget[key]=amount;
+ }else if(kind==='packing'&&Object.hasOwn(TRAVEL_PACK_ITEMS,key)&&typeof value==='boolean'){
+  const items=new Set(plan.packed);if(value)items.add(key);else items.delete(key);plan.packed=[...items];
+ }else return false;
+ if(!before.has(id)&&before.size>=1000)return false;
+ state.travelPlans=new Map(before).set(id,plan);
+ try{saveStore();return true}catch{state.travelPlans=before;return false}
+}
+function updateTravelTemplate(key,value){
+ if(!Object.hasOwn(TRAVEL_BUDGET_DEFAULTS,key))return false;
+ const amount=travelAmount(value);if(amount===null)return false;
+ const before=state.budget;state.budget={...before,[key]:amount};
+ try{saveStore();return true}catch{state.budget=before;return false}
+}
+function travelBudgetFields(budget,attribute){
+ return Object.entries(budget).map(([key,value])=>`<label class="travel-budget-field"><span>${esc(key[0].toUpperCase()+key.slice(1))}</span><span class="travel-currency"><span>£</span><input class="budget" ${attribute}="${esc(key)}" aria-label="${attribute==='data-budget'?'Default ':''}${esc(key)} budget in pounds" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="${esc(value)}"></span></label>`).join('');
+}
 function travelView(){
- const total=Object.values(state.budget).reduce((a,b)=>a+Number(b),0),today=ukTimelineDay();
- const e=travelSelection(events,state.saved,state.travelEventId,today),choices=travelChoices(events,today);
+ const today=ukTimelineDay();
+ const e=travelSelection(events,state.saved,state.travelEventId,today),choices=travelChoices(events,today),plan=travelPlanFor(e?.id||''),packed=plan.packed.length,packTotal=Object.keys(TRAVEL_PACK_ITEMS).length;
  return `<section class="section travel-page"><div class="section-head"><div><h2 tabindex="-1" id="travelHeading">Travel & Budget Centre</h2><small>Itineraries, costs and packing</small></div></div>
  <section class="panel travel-selection"><label for="travelEventSelect">Competition</label><select id="travelEventSelect" class="search" ${choices.length?'':'disabled'}>${choices.length?choices.map(x=>`<option value="${esc(x.id)}" ${x.id===e?.id?'selected':''}>${esc(x.name)} · ${esc(fmt(x.start))}${x.end<today?' (past)':''}${state.saved.has(x.id)?' • Saved':''}</option>`).join(''):'<option>No dated competitions</option>'}</select>
  ${e?`<div class="travel-event-summary"><span class="travel-event-icon">${uiIcon('travel',25)}</span><div><h3>${esc(e.flag||'')} ${esc(e.name)}</h3><p>${esc(eventDates(e))} · ${esc(eventLocation(e))}</p></div></div><div class="travel-notes"><div><strong>Travel notes</strong><span>${esc(e.travel||'TBC')}</span></div><div><strong>Accommodation notes</strong><span>${esc(e.hotel||'TBC')}</span></div></div><small>Planning notes only; confirm travel and accommodation independently.</small><button class="ghost icon-action" type="button" data-open="${esc(e.id)}">${uiIcon('calendar',17)} Event details</button>`:'<p>No dated competitions available for travel planning.</p>'}</section>
- <div class="grid"><div class="panel"><h3>Budget planner</h3><small>Personal estimate shared across competitions.</small>${Object.entries(state.budget).map(([k,v])=>`<label>${esc(k[0].toUpperCase()+k.slice(1))} <input class="budget" data-budget="${esc(k)}" type="number" min="0" value="${esc(v)}"></label>`).join('')}<div class="budget-total">Estimated total <strong>£${total}</strong></div></div><div class="panel"><h3>Packing checklist</h3>${['Passport/licence','Uniform','Gloves and footpads','Water and food','Chargers','Medication'].map((x,i)=>`<label class="task"><input type="checkbox" ${i<2?'checked':''}> ${x}</label>`).join('')}</div></div></section>`;
+ ${e?`<div class="travel-planning-grid"><section class="panel travel-plan-card"><div class="travel-plan-card-heading"><span class="travel-plan-icon">${uiIcon('chart',21)}</span><div><h3>Budget planner</h3><small>${state.travelPlans.has(e.id)?'Saved for this competition':'Starts with your default budget'}</small></div></div><div class="travel-total"><small>Estimated total</small><strong>${esc(travelMoney(travelBudgetTotal(plan.budget)))}</strong></div><div class="travel-budget-grid">${travelBudgetFields(plan.budget,'data-travel-budget')}</div><small>Personal estimates, not confirmed prices.</small></section>
+ <section class="panel travel-plan-card"><div class="travel-plan-card-heading"><span class="travel-plan-icon">${uiIcon('shield',21)}</span><div><h3>Packing checklist</h3><small>${packed} of ${packTotal} packed · Saved per competition</small></div></div><progress class="packing-progress" value="${packed}" max="${packTotal}" aria-label="${packed} of ${packTotal} items packed"></progress><div class="packing-list">${Object.entries(TRAVEL_PACK_ITEMS).map(([key,label])=>`<label class="packing-item ${plan.packed.includes(key)?'packed':''}"><input type="checkbox" data-travel-pack="${key}" ${plan.packed.includes(key)?'checked':''}> <span>${esc(label)}</span></label>`).join('')}</div></section></div>`:''}
+ ${disclosure('travel-budget-template','Default budget for new competitions',`<p class="muted">Changes apply to competitions without a saved travel plan. Existing plans are unchanged.</p><div class="travel-budget-grid">${travelBudgetFields(state.budget,'data-budget')}</div>` ,'settings','travel-template')}</section>`;
 }
 function parseSportdataLink(value){
  try{
@@ -1303,7 +1346,21 @@ function bind(){
  const reset=$('#reset');if(reset)reset.onclick=resetTimelineFilters;
  $$('[data-event-period]').forEach(b=>b.onclick=()=>{state.eventPeriod=b.dataset.eventPeriod;state.eventMonth='';state.timelineDay='';render();});
  const travelEventSelect=$('#travelEventSelect');if(travelEventSelect)travelEventSelect.onchange=()=>{if(events.some(e=>e.id===travelEventSelect.value)){state.travelEventId=travelEventSelect.value;render();$('#travelEventSelect')?.focus({preventScroll:true})}};
- $$('[data-budget]').forEach(i=>i.onchange=e=>{state.budget[e.target.dataset.budget]=Number(e.target.value)||0;saveStore();render()});
+ const activeTrip=()=>travelSelection(events,state.saved,state.travelEventId,ukTimelineDay());
+ $$('[data-travel-budget]').forEach(input=>input.onchange=()=>{
+  const id=activeTrip()?.id,key=input.dataset.travelBudget,ok=id&&updateTravelPlan(id,'budget',key,input.value);
+  if(!ok)notify('Enter a valid budget and check local storage.');else render();
+  $('[data-travel-budget="'+key+'"]')?.focus({preventScroll:true});
+ });
+ $$('[data-travel-pack]').forEach(input=>input.onchange=()=>{
+  const id=activeTrip()?.id,key=input.dataset.travelPack,ok=id&&updateTravelPlan(id,'packing',key,input.checked);
+  if(!ok)notify('Could not save this checklist on this device.');else render();
+  $('[data-travel-pack="'+key+'"]')?.focus({preventScroll:true});
+ });
+ $$('[data-budget]').forEach(input=>input.onchange=()=>{
+  const key=input.dataset.budget;if(!updateTravelTemplate(key,input.value))notify('Could not save the default budget.');else render();
+  $('[data-budget="'+key+'"]')?.focus({preventScroll:true});
+ });
  $$('[data-att]').forEach(i=>i.onchange=e=>{state.attendance[e.target.dataset.att]=e.target.checked;saveStore();});
  $$('[data-group]').forEach(b=>b.onclick=()=>{state.selectedGroup=b.dataset.group;state.rosterQuery='';state.rosterStatusFilter='all';state.rosterImportPreview=null;state.rosterImportText='';state.rosterImportError='';state.rosterImportOpen=false;state.squadQuery='';state.preparationOpen=false;state.coachBriefingOpen=false;state.fightDayDate='';state.fightDayArea='';state.fightDayAthlete='';state.clubForm='';state.editAthlete='';saveStore();render();});
  $$('[data-club-form]').forEach(b=>b.onclick=()=>{state.clubForm=state.clubForm===b.dataset.clubForm?'':b.dataset.clubForm;state.injuryAthleteId='';render();});
