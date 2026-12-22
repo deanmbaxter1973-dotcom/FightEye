@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='v298';
+const VERSION='v299';
 const TRAVEL_BUDGET_DEFAULTS={travel:180,hotel:240,entry:90,food:80};
 const TRAVEL_PACK_ITEMS={documents:'Passport/licence',uniform:'Uniform',equipment:'Gloves and footpads',food:'Water and food',chargers:'Chargers',medication:'Medication'};
 const ENTRY_PLAN_STAGES={considering:'Considering',ready:'Ready to enter',entered:'Entered',skipping:'Skipping'};
@@ -306,13 +306,21 @@ function timelineMonthGroups(rows){
 }
 function timelinePreferences(value={}){
  const clean=(key,fallback)=>typeof value?.[key]==='string'&&value[key].length<=100?value[key]:fallback;
- return {eventLayout:['list','deadlines','calendar'].includes(value?.eventLayout)?value.eventLayout:'cards',countryFilter:clean('countryFilter',''),filter:clean('filter','All'),sourceFilter:clean('sourceFilter','All sources'),seriesFilter:clean('seriesFilter','All organisers'),kindFilter:clean('kindFilter','All activities')};
+ return {eventLayout:['list','deadlines','calendar','season'].includes(value?.eventLayout)?value.eventLayout:'cards',countryFilter:clean('countryFilter',''),filter:clean('filter','All'),sourceFilter:clean('sourceFilter','All sources'),seriesFilter:clean('seriesFilter','All organisers'),kindFilter:clean('kindFilter','All activities')};
 }
 function readTimelinePreferences(){try{return timelinePreferences(JSON.parse(localStorage.getItem('fighteye-timeline-v1')))}catch{return timelinePreferences()}}
 function saveTimelinePreferences(){try{localStorage.setItem('fighteye-timeline-v1',JSON.stringify(timelinePreferences(state)))}catch{/* Timeline remains usable for this session. */}}
+function timelineSearchWords(value){
+ return String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase('en-GB').replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(/\s+/).filter(Boolean);
+}
+function timelineSearchMatches(e,words){
+ if(!words.length)return true;
+ const text=timelineSearchWords([e.name,e.org,e.city,e.country,e.venue,e.series,e.source,e.kind].filter(Boolean).join(' ')).join(' ');
+ return words.every(word=>text.includes(word));
+}
 function timelineMatches(rows,filters,now){
- const q=filters.query.trim().toLowerCase();
- return rows.filter(e=>(!filters.countryFilter||e.country===filters.countryFilter)&&(filters.eventPeriod==='all'||filters.eventPeriod==='saved'&&filters.saved.has(e.id)||filters.eventPeriod!=='saved'&&(filters.eventPeriod==='results'?e.end<now&&!e.kind&&!!timelineHttpsUrl(e.resultsUrl):filters.eventPeriod==='past'?e.end<now:filters.eventPeriod==='open'?registrationOpen(e,now):e.end>=now))&&(filters.filter==='All'||statusFor(e,now)===filters.filter||(e.collection||[]).includes(filters.filter))&&(filters.sourceFilter==='All sources'||(e.source||'Original catalogue').startsWith(filters.sourceFilter))&&(filters.seriesFilter==='All organisers'||(e.series||e.org)===filters.seriesFilter)&&(filters.kindFilter==='All activities'||(e.kind||'Competition')===filters.kindFilter)&&[e.name,e.org,e.city,e.country,e.venue,e.series].join(' ').toLowerCase().includes(q)).map(e=>({...e,status:statusFor(e,now)})).sort((a,b)=>(['past','results'].includes(filters.eventPeriod)?b.start.localeCompare(a.start):a.start.localeCompare(b.start))||a.name.localeCompare(b.name));
+ const words=timelineSearchWords(filters.query);
+ return rows.filter(e=>(!filters.countryFilter||e.country===filters.countryFilter)&&(filters.eventPeriod==='all'||filters.eventPeriod==='saved'&&filters.saved.has(e.id)||filters.eventPeriod!=='saved'&&(filters.eventPeriod==='results'?e.end<now&&!e.kind&&!!timelineHttpsUrl(e.resultsUrl):filters.eventPeriod==='past'?e.end<now:filters.eventPeriod==='open'?registrationOpen(e,now):e.end>=now))&&(filters.filter==='All'||statusFor(e,now)===filters.filter||(e.collection||[]).includes(filters.filter))&&(filters.sourceFilter==='All sources'||(e.source||'Original catalogue').startsWith(filters.sourceFilter))&&(filters.seriesFilter==='All organisers'||(e.series||e.org)===filters.seriesFilter)&&(filters.kindFilter==='All activities'||(e.kind||'Competition')===filters.kindFilter)&&timelineSearchMatches(e,words)).map(e=>({...e,status:statusFor(e,now)})).sort((a,b)=>(['past','results'].includes(filters.eventPeriod)?b.start.localeCompare(a.start):a.start.localeCompare(b.start))||a.name.localeCompare(b.name));
 }
 function timelineMonthLabel(month){
  return new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T12:00:00Z'));
@@ -448,23 +456,59 @@ function timelineSelection(rows,filters,today){
  const matches=timelineMatches(rows,filters,today);
  const from=filters.eventFrom||'',to=filters.eventTo||'';
  const invalidRange=!!((from&&!timelineDateIsValid(from))||(to&&!timelineDateIsValid(to))||(from&&to&&from>to));
- const ranged=invalidRange?[]:matches.filter(e=>(!from||e.end>=from)&&(!to||e.start<=to));
- const calendar=filters.eventLayout==='calendar';
- const monthSet=new Set();
+ let ranged=invalidRange?[]:matches.filter(e=>(!from||e.end>=from)&&(!to||e.start<=to));
+ const calendar=filters.eventLayout==='calendar',season=filters.eventLayout==='season';
+ if(filters.eventLayout==='deadlines')ranged=ranged.filter(e=>timelineDateIsValid(e.closing||'')&&registrationOpen(e,today));
+ const monthCounts=new Map();
  for(const e of ranged){
+  if(!timelineDateIsValid(e.start)||!timelineDateIsValid(e.end)||e.start>e.end)continue;
   let key=e.start.slice(0,7);
-  if(!calendar||(!from||key>=from.slice(0,7))&&(!to||key<=to.slice(0,7)))monthSet.add(key);
-  if(calendar&&timelineDateIsValid(e.start)&&timelineDateIsValid(e.end)){
-   const cursor=new Date(key+'-01T12:00:00Z');
-   for(let i=0;i<24;i++){cursor.setUTCMonth(cursor.getUTCMonth()+1);key=cursor.toISOString().slice(0,7);if(key>e.end.slice(0,7))break;monthSet.add(key)}
-  }
+  if(calendar){
+   if(from&&key<from.slice(0,7))key=from.slice(0,7);
+   const end=to&&to<e.end?to.slice(0,7):e.end.slice(0,7);
+   for(let i=0;i<24&&key&&key<=end;i++,key=adjacentTimelineMonth(key,1))
+    monthCounts.set(key,(monthCounts.get(key)||0)+1);
+  }else monthCounts.set(key,(monthCounts.get(key)||0)+1);
  }
- if(filters.eventMonth)monthSet.add(filters.eventMonth);
- const months=[...monthSet].filter(m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(m)).sort((a,b)=>['past','results'].includes(filters.eventPeriod)?b.localeCompare(a):a.localeCompare(b));
- const month=filters.eventMonth||(calendar?(months.includes(today.slice(0,7))?today.slice(0,7):months[0]||today.slice(0,7)):'');
+ const selected=!season&&/^\d{4}-(0[1-9]|1[0-2])$/.test(filters.eventMonth||'')?filters.eventMonth:'';
+ if(selected&&!monthCounts.has(selected))monthCounts.set(selected,0);
+ const months=[...monthCounts.keys()].sort((a,b)=>['past','results'].includes(filters.eventPeriod)?b.localeCompare(a):a.localeCompare(b));
+ const month=selected||(calendar?(months.includes(today.slice(0,7))?today.slice(0,7):months[0]||today.slice(0,7)):'');
  const list=ranged.filter(e=>!month||(calendar&&((from&&month<from.slice(0,7))||(to&&month>to.slice(0,7)))?false:calendar?e.start.slice(0,7)<=month&&e.end.slice(0,7)>=month:e.start.startsWith(month+'-')));
- if(filters.eventLayout==='deadlines')return {months,month,invalidRange,list:list.filter(e=>timelineDateIsValid(e.closing||'')&&registrationOpen(e,today)).sort((a,b)=>a.closing.localeCompare(b.closing)||a.start.localeCompare(b.start)||a.name.localeCompare(b.name))};
- return {months,month,invalidRange,list};
+ if(filters.eventLayout==='deadlines')list.sort((a,b)=>a.closing.localeCompare(b.closing)||a.start.localeCompare(b.start)||a.name.localeCompare(b.name));
+ return {months,month,invalidRange,list,monthCounts};
+}
+function timelineSeasonGroups(rows,saved,today,reverse=false){
+ const byYear=new Map();
+ for(const e of rows){
+  if(!timelineDateIsValid(e.start)||!timelineDateIsValid(e.end)||e.end<e.start)continue;
+  const year=e.start.slice(0,4),index=Number(e.start.slice(5,7))-1;
+  if(!byYear.has(year))byYear.set(year,Array.from({length:12},(_,i)=>({month:year+'-'+String(i+1).padStart(2,'0'),count:0,saved:0,open:0})));
+  const slot=byYear.get(year)[index];
+  slot.count++;
+  if(saved.has(e.id))slot.saved++;
+  if(registrationOpen(e,today)&&timelineDateIsValid(e.closing))slot.open++;
+ }
+ return [...byYear].sort(([a],[b])=>reverse?b.localeCompare(a):a.localeCompare(b));
+}
+function timelineSeasonView(rows,today){
+ const years=timelineSeasonGroups(rows,state.saved,today,['past','results'].includes(state.eventPeriod));
+ if(!years.length)return '<div class="panel"><h3>No matching events</h3><button class="button" id="reset">Reset filters</button></div>';
+ const shortMonth=new Intl.DateTimeFormat('en-GB',{month:'short',timeZone:'UTC'});
+ return `<div class="season-overview"><p class="muted">Tap a month to see its competitions. Events are counted by start date.</p>${years.map(([year,months])=>`<section class="season-year" aria-label="${year} season"><h3>${year} <small>${months.reduce((total,m)=>total+m.count,0)} events</small></h3><div class="season-grid">${months.map(m=>{
+ const label=shortMonth.format(new Date(m.month+'-01T12:00:00Z')),details=[m.open?m.open+' open':'',m.saved?m.saved+' saved':''].filter(Boolean).join(' · ');
+ return m.count?`<button type="button" class="season-month" data-season-month="${m.month}" aria-label="${esc(timelineMonthLabel(m.month))}, ${m.count} ${m.count===1?'event':'events'}${details?', '+esc(details):''}" ${m.month===today.slice(0,7)?'aria-current="date"':''}><span>${esc(label)}</span><strong>${m.count}</strong><small>${esc(details|| (m.count===1?'event':'events'))}</small></button>`:`<div class="season-month season-empty" ${m.month===today.slice(0,7)?'aria-current="date"':''} aria-label="${esc(timelineMonthLabel(m.month))}, no matching events"><span>${esc(label)}</span><strong>—</strong><small>No matches</small></div>`;
+ }).join('')}</div></section>`).join('')}</div>`;
+}
+function timelineVisibleCards(offsets,scrollLeft,clientWidth){
+ if(!offsets.length)return {first:0,last:0};
+ const end=scrollLeft+clientWidth,visible=[];
+ // Count cards whose centre is in the viewport, not a sliver peeking in.
+ offsets.forEach((card,index)=>{const centre=(card.left+card.right)/2;if(centre>=scrollLeft&&centre<=end)visible.push(index+1)});
+ if(visible.length)return {first:visible[0],last:visible[visible.length-1]};
+ const index=offsets.findIndex(card=>card.right>scrollLeft&&card.left<end);
+ const nearest=index<0?offsets.length:index+1;
+ return {first:nearest,last:nearest};
 }
 function timelineQuickRange(days,today=ukTimelineDay()){
  const end=new Date(today+'T12:00:00Z');end.setUTCDate(end.getUTCDate()+days-1);
@@ -488,7 +532,7 @@ function sharedTimelineState(value){
  return {...timelinePreferences(value),
   query:typeof value.query==='string'?value.query.slice(0,120):'',
   eventPeriod:['upcoming','past','all','open','results'].includes(value.eventPeriod)?value.eventPeriod:'upcoming',
-  eventMonth:/^\d{4}-(0[1-9]|1[0-2])$/.test(value.eventMonth||'')?value.eventMonth:'',
+  eventMonth:value.eventLayout!=='season'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(value.eventMonth||'')?value.eventMonth:'',
   eventFrom:date('eventFrom'),eventTo:date('eventTo')};
 }
 function readSharedTimeline(hash){
@@ -571,12 +615,12 @@ function clearTimelineScope(){
  $('#timelineMonth')?.focus({preventScroll:true});
 }
 function timelineResults(){
- const today=ukTimelineDay(),{months,month:shownMonth,invalidRange,list}=timelineSelection(events,state,today);
+ const today=ukTimelineDay(),{months,month:shownMonth,invalidRange,list,monthCounts}=timelineSelection(events,state,today);
  const key=JSON.stringify([state.eventPeriod,shownMonth,state.eventFrom,state.eventTo,state.query,state.filter,state.sourceFilter,state.seriesFilter,state.kindFilter,state.countryFilter]);
  const hasDates=!!(state.eventFrom||state.eventTo),scopeCount=timelineScopeCount(state);
- const navigation=state.eventLayout==='cards'&&list.length>1?`<div class="timeline-navigation"><span class="swipe-label">${uiIcon('right',17)} Swipe to explore</span><div class="timeline-arrows"><button class="ghost icon-btn" type="button" id="timelinePrevious" aria-label="Previous event">${uiIcon('left')}</button><button class="ghost icon-btn" type="button" id="timelineNext" aria-label="Next event">${uiIcon('right')}</button></div></div>`:'';
+ const navigation=state.eventLayout==='cards'&&list.length>1?`<div class="timeline-navigation"><span class="swipe-label">${uiIcon('right',17)} <span>Swipe to explore <small id="timelineCardPosition">1 of ${list.length}</small></span></span><div class="timeline-arrows"><button class="ghost icon-btn" type="button" id="timelinePrevious" aria-label="Previous event">${uiIcon('left')}</button><button class="ghost icon-btn" type="button" id="timelineNext" aria-label="Next event">${uiIcon('right')}</button></div></div>`:'';
  const dateControls=`<div class="timeline-shortcuts" role="group" aria-label="Quick date ranges">
- <button type="button" class="ghost" data-timeline-days="7">Next 7 days</button><button type="button" class="ghost" data-timeline-days="30">Next 30 days</button>
+ <button type="button" class="ghost" data-timeline-days="7">Next 7 days</button><button type="button" class="ghost" data-timeline-days="30">Next 30 days</button><button type="button" class="ghost" data-timeline-days="90">Next 90 days</button>
  <button type="button" class="ghost" id="clearTimelineDates">Clear dates</button>
  </div><div class="timeline-tools"><label>From date<input id="timelineFrom" class="search" type="date" value="${esc(state.eventFrom)}"></label>
  <label>To date<input id="timelineTo" class="search" type="date" value="${esc(state.eventTo)}"></label>
@@ -587,14 +631,14 @@ function timelineResults(){
  </div>`;
  return `<section class="section competition-calendar" id="timelineResults"><div class="section-head timeline-heading"><div><h2>Competition calendar</h2><small>${list.length} matching events · ${esc(state.eventRefresh||'Published calendar')}</small></div><button class="ghost icon-btn" id="refreshEvents" aria-label="Check for event updates" title="Check for event updates">${uiIcon('refresh',20)}</button></div>
  <div class="event-period" role="group" aria-label="Event period">${[['upcoming','Upcoming'],['open','Registration open'],['past','Past'],['results','Results'],['saved','Saved'],['all','All']].map(([key,label])=>`<button data-event-period="${key}" class="chip ${state.eventPeriod===key?'active':''}" aria-pressed="${state.eventPeriod===key}">${label}</button>`).join('')}</div>
- <div class="timeline-quick-controls"><label>Month<select id="timelineMonth" class="search"><option value="">${state.eventLayout==='calendar'?'Automatic month':'All months'}</option>${months.map(m=>`<option value="${m}" ${m===state.eventMonth?'selected':''}>${esc(timelineMonthLabel(m))}</option>`).join('')}</select></label>
- <label>View<select id="timelineLayout" class="search"><option value="cards">Swipe cards</option><option value="list" ${state.eventLayout==='list'?'selected':''}>Compact list</option><option value="deadlines" ${state.eventLayout==='deadlines'?'selected':''}>Entry deadlines</option><option value="calendar" ${state.eventLayout==='calendar'?'selected':''}>Month calendar</option></select></label>
+ <div class="timeline-quick-controls"><label>Month<select id="timelineMonth" class="search" ${state.eventLayout==='season'?'disabled':''}><option value="">${state.eventLayout==='calendar'?'Automatic month':'All months'}</option>${months.map(m=>`<option value="${m}" ${m===state.eventMonth?'selected':''}>${esc(timelineMonthLabel(m))} · ${monthCounts.get(m)||0}</option>`).join('')}</select></label>
+ <label>View<select id="timelineLayout" class="search"><option value="cards">Swipe cards</option><option value="list" ${state.eventLayout==='list'?'selected':''}>Compact list</option><option value="deadlines" ${state.eventLayout==='deadlines'?'selected':''}>Entry deadlines</option><option value="calendar" ${state.eventLayout==='calendar'?'selected':''}>Month calendar</option><option value="season" ${state.eventLayout==='season'?'selected':''}>Season overview</option></select></label>
  </div>
  ${scopeCount?`<div class="timeline-scope"><span>${scopeCount} active ${scopeCount===1?'filter':'filters'}</span><button type="button" class="ghost" id="clearTimelineScope">Clear filters</button></div>`:''}
  ${timelinePlanningShortcuts(today)}
  ${state.eventPeriod==='saved'?timelineEntryPlanPanel():''}
  ${navigation}
- ${invalidRange?'<p role="alert">Enter a valid date range. The to date must be on or after the from date.</p>':''}${state.eventLayout==='deadlines'?'<p class="muted">Shows open registrations with a published closing date, soonest deadline first. Date filters apply to event dates.</p>':''}${state.eventLayout==='calendar'?timelineCalendarView(list,shownMonth,{from:state.eventFrom,to:state.eventTo}):list.length?(state.eventLayout==='deadlines'?`<div class="timeline-list">${list.map(timelineDeadlineRow).join('')}</div>`:state.eventLayout==='list'?`<div class="timeline-list">${timelineMonthGroups(list).map(([month,rows])=>`<section class="timeline-month"><h3>${esc(timelineMonthLabel(month))} <small>${rows.length} ${rows.length===1?'event':'events'}</small></h3>${rows.map(timelineCompactRow).join('')}</section>`).join('')}</div>`:`<div class="carousel" id="timelineTrack" data-timeline-key="${esc(key)}" role="region" aria-label="Competition timeline" tabindex="0">${list.map(eventCard).join('')}</div>`):'<div class="panel"><h3>No matching events</h3><button class="button" id="reset">Reset filters</button></div>'}
+ ${invalidRange?'<p role="alert">Enter a valid date range. The to date must be on or after the from date.</p>':''}${state.eventLayout==='deadlines'?'<p class="muted">Shows open registrations with a published closing date, soonest deadline first. Date filters apply to event dates.</p>':''}${state.eventLayout==='season'?timelineSeasonView(list,today):state.eventLayout==='calendar'?timelineCalendarView(list,shownMonth,{from:state.eventFrom,to:state.eventTo}):list.length?(state.eventLayout==='deadlines'?`<div class="timeline-list">${list.map(timelineDeadlineRow).join('')}</div>`:state.eventLayout==='list'?`<div class="timeline-list">${timelineMonthGroups(list).map(([month,rows])=>`<section class="timeline-month"><h3>${esc(timelineMonthLabel(month))} <small>${rows.length} ${rows.length===1?'event':'events'}</small></h3>${rows.map(timelineCompactRow).join('')}</section>`).join('')}</div>`:`<div class="carousel" id="timelineTrack" data-timeline-key="${esc(key)}" role="region" aria-label="Competition timeline" tabindex="0">${list.map(eventCard).join('')}</div>`):'<div class="panel"><h3>No matching events</h3><button class="button" id="reset">Reset filters</button></div>'}
  <div class="calendar-utilities">${disclosure('timeline-dates','Date range',dateControls,'calendar','',hasDates?'Active':'')}${disclosure('timeline-exports','Export, reminders & share',exportControls,'download')}</div>
  ${state.sourceFilter==='USA Combat Sports'?'<p class="muted">No dated USA Combat Sports event listings have been verified yet.</p>':''}${timelineChangesPanel()}${state.eventPeriod==='saved'?timelineComparePanel():''}${timelineConflictsPanel(today)}
  </section>`;
@@ -1225,7 +1269,9 @@ function download(name,text,type='text/plain'){const b=new Blob([text],{type}),u
 function resetTimelineFilters(){
  state.query='';state.filter='All';state.sourceFilter='All sources';state.seriesFilter='All organisers';state.kindFilter='All activities';state.countryFilter='';state.eventPeriod='upcoming';state.eventMonth='';state.eventFrom='';state.eventTo='';state.timelineDay='';saveTimelinePreferences();render();
 }
+let timelineResizeObserver=null;
 function bind(){
+ if(timelineResizeObserver){timelineResizeObserver.disconnect();timelineResizeObserver=null}
  $$('[data-disclosure-key]').forEach(detail=>detail.ontoggle=()=>{const key=detail.dataset.disclosureKey;if(detail.open)state.disclosures.add(key);else state.disclosures.delete(key)});
  const refreshRoster=$('#refreshRoster');if(refreshRoster)refreshRoster.onclick=()=>{const group=state.groups.find(g=>g.id===state.selectedGroup);if(group&&!state.rosterLoading)runRosterDiscovery(group)};
  $$('[data-add-roster-candidate]').forEach(button=>button.onclick=()=>{const group=state.groups.find(g=>g.id===state.selectedGroup);if(!group||group.id!==state.rosterGroup)return;const candidate=state.rosterCandidates[Number(button.dataset.addRosterCandidate)],name=candidate?.name;if(!name)return;let athlete=athletes.find(a=>a.name.trim().toLocaleLowerCase()===name.trim().toLocaleLowerCase());if(athlete&&(group.memberIds||[]).includes(athlete.id))return;if(!window.confirm(`Add ${name} to ${group.name}? Confirm they are a current member; an event result alone does not prove membership.`))return;if(!athlete){athlete={id:`athlete-${crypto.randomUUID()}`,name,club:group.kind==='club'?group.name:'Unassigned club',flag:'🥋',ranking:'Category to be confirmed',weight:'Not recorded',record:'Not recorded',medals:'Not recorded',next:'Not scheduled',licence:'Not recorded',insurance:'Not recorded',passport:'Not recorded',medical:'Not recorded',sourceUrl:candidate.sources[0]};athletes.push(athlete);state.customAthletes.push(athlete)}group.memberIds.push(athlete.id);saveStore();render()});
@@ -1321,12 +1367,27 @@ function bind(){
   state.timelineDay=button.dataset.timelineDay;render();$('[data-timeline-day="'+state.timelineDay+'"]')?.focus({preventScroll:true});
  });
  const month=$('#timelineMonth');if(month)month.onchange=()=>{state.eventMonth=month.value;state.timelineDay='';render()};
- const layout=$('#timelineLayout');if(layout)layout.onchange=()=>{state.eventLayout=layout.value;saveTimelinePreferences();render()};
+ const layout=$('#timelineLayout');if(layout)layout.onchange=()=>{state.eventLayout=layout.value;if(layout.value==='season'){state.eventMonth='';state.timelineDay=''}saveTimelinePreferences();render();$('#timelineLayout')?.focus({preventScroll:true})};
+ $$('[data-season-month]').forEach(button=>button.onclick=()=>{
+  state.eventMonth=button.dataset.seasonMonth;state.eventLayout='list';state.timelineDay='';saveTimelinePreferences();render();$('#timelineMonth')?.focus({preventScroll:true});
+ });
  const track=$('#timelineTrack'),previous=$('#timelinePrevious'),next=$('#timelineNext');
  if(track&&previous&&next){
-  const sync=()=>{previous.disabled=track.scrollLeft<=2;next.disabled=track.scrollLeft+track.clientWidth>=track.scrollWidth-2};
-  const step=direction=>{const cards=[...track.children];const width=cards[1]?.offsetLeft-cards[0]?.offsetLeft||track.clientWidth;const index=direction>0?Math.floor((track.scrollLeft+2)/width)+1:Math.ceil((track.scrollLeft-2)/width)-1;track.scrollTo({left:Math.max(0,index)*width,behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})};
-  previous.onclick=()=>step(-1);next.onclick=()=>step(1);track.onscroll=sync;sync();
+  const position=$('#timelineCardPosition');
+  const offsets=()=>{const origin=track.getBoundingClientRect().left;return [...track.children].map(card=>{const box=card.getBoundingClientRect();return {left:box.left-origin+track.scrollLeft,right:box.right-origin+track.scrollLeft}})};
+  const sync=()=>{previous.disabled=track.scrollLeft<=2;next.disabled=track.scrollLeft+track.clientWidth>=track.scrollWidth-2;
+   const cards=offsets(),{first,last}=timelineVisibleCards(cards,track.scrollLeft,track.clientWidth);
+   if(position)position.textContent=first===last?`${first} of ${cards.length}`:`${first}–${last} of ${cards.length}`;
+  };
+  const scroll=left=>track.scrollTo({left:Math.max(0,left),behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  const step=direction=>{const cards=offsets(),current=track.scrollLeft;
+   const target=direction>0?cards.find(card=>card.left>current+2):[...cards].reverse().find(card=>card.left<current-2);
+   scroll(target?.left??(direction>0?track.scrollWidth:0));
+  };
+  previous.onclick=()=>step(-1);next.onclick=()=>step(1);track.onscroll=sync;
+  track.onkeydown=event=>{if(event.target!==track)return;if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();if(event.key==='Home')scroll(0);else if(event.key==='End')scroll(track.scrollWidth);else step(event.key==='ArrowRight'?1:-1)}};
+  if(typeof ResizeObserver!=='undefined'){timelineResizeObserver=new ResizeObserver(sync);timelineResizeObserver.observe(track)}
+  sync();
  }
  const q=$('#search');if(q)q.oninput=e=>{state.query=e.target.value;clearTimeout(window.__q);window.__q=setTimeout(()=>{const results=$('#timelineResults');if(state.tab!=='events'||!results)return;rememberDisclosures();results.outerHTML=timelineResults();bind()},120)};
  const country=$('#countryFilter');if(country)country.onchange=()=>{state.countryFilter=country.value;state.eventMonth='';saveTimelinePreferences();render()};

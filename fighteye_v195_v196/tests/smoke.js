@@ -17,7 +17,7 @@ assert.strictEqual(events.find(e=>e.id==='kbgb-tatami-squad-nov-2026').access,'E
 assert.strictEqual(events.find(e=>e.id==='bristol-open-2026').start,'2026-10-23','Bristol Open uses published date');
 const store=new Map();
 const context={window:{FIGHTEYE_EVENTS:events,FIGHTEYE_ATHLETES:[{id:'test-athlete',name:'Test Athlete',ranking:'Cadet',weight:'42 kg'}],addEventListener:()=>{},webkit:{messageHandlers:{fighteyeHealth:{postMessage:()=>{}}}}},document:{getElementById:()=>({}),querySelector:()=>null,querySelectorAll:()=>[]},localStorage:{getItem:key=>store.get(key)||null,setItem:(key,value)=>store.set(key,value)},URLSearchParams,navigator:{userAgent:'Mozilla/5.0 (iPhone) AppleWebKit Safari',standalone:false},URL,setTimeout:()=>1,clearTimeout:()=>{}};
-vm.runInNewContext(app.replace('})();','globalThis.__events={statusFor,eventsView,travelAmount,normaliseTravelBudget,travelPlanFor,readTravelPlans,travelBudgetTotal,updateTravelPlan,updateTravelTemplate,profileSnapshot,eventDates,eventLocation,eventDetailContent,travelChoices,travelSelection,travelView,openTravelForEvent,toggleSavedEvent,timelineScopeDefaults,timelineScopeCount,timelineQuickView,timelinePlanningSummary,openPlanningDestination,clearTimelineScope,timelineCalendarDays,adjacentTimelineMonth,timelineDayAgenda,readTimelinePlans,timelinePlannerRows,timelinePlannerDeadlines,timelinePlannerClashes,timelinePlannerShown,timelinePlannerReview,timelinePlannerReport,bind,timelineEventLinks,timelineComparison,timelineChangeGroups,eventDeadlineCalendarText,timelineQuickRange,savedTimelineConflicts,shareTimelineUrl,readSharedTimeline,timelineMatches,timelineSelection,eventCalendarText,timelineMonthGroups,timelineEntryLabel,ukTimelineDay,timelinePreferences,readTimelinePreferences,saveTimelinePreferences,settingsView,clubView,passportView,nav,moreView,header,registrationOpen,calendarText,installGuide,sportdataId,parseSportdataLink,buildSportdataEvent,competitionSchedule,filterFightDayBouts,fightResultsSummary,fightResultsReport,priorityFightBouts,fightDayBriefing,saveStore,events,shiftBoutTime,markBoutChecked,fightDayGroup,boutCheckText,clubWebsite,parseHealthWeightXML,receiveHealthResult,validateWeightBackup,visibleWeights,weightText,state};})();'),context);
+vm.runInNewContext(app.replace('})();','globalThis.__events={timelineSeasonGroups,timelineSeasonView,timelineVisibleCards,timelineSearchWords,statusFor,eventsView,travelAmount,normaliseTravelBudget,travelPlanFor,readTravelPlans,travelBudgetTotal,updateTravelPlan,updateTravelTemplate,profileSnapshot,eventDates,eventLocation,eventDetailContent,travelChoices,travelSelection,travelView,openTravelForEvent,toggleSavedEvent,timelineScopeDefaults,timelineScopeCount,timelineQuickView,timelinePlanningSummary,openPlanningDestination,clearTimelineScope,timelineCalendarDays,adjacentTimelineMonth,timelineDayAgenda,readTimelinePlans,timelinePlannerRows,timelinePlannerDeadlines,timelinePlannerClashes,timelinePlannerShown,timelinePlannerReview,timelinePlannerReport,bind,timelineEventLinks,timelineComparison,timelineChangeGroups,eventDeadlineCalendarText,timelineQuickRange,savedTimelineConflicts,shareTimelineUrl,readSharedTimeline,timelineMatches,timelineSelection,eventCalendarText,timelineMonthGroups,timelineEntryLabel,ukTimelineDay,timelinePreferences,readTimelinePreferences,saveTimelinePreferences,settingsView,clubView,passportView,nav,moreView,header,registrationOpen,calendarText,installGuide,sportdataId,parseSportdataLink,buildSportdataEvent,competitionSchedule,filterFightDayBouts,fightResultsSummary,fightResultsReport,priorityFightBouts,fightDayBriefing,saveStore,events,shiftBoutTime,markBoutChecked,fightDayGroup,boutCheckText,clubWebsite,parseHealthWeightXML,receiveHealthResult,validateWeightBackup,visibleWeights,weightText,state};})();'),context);
 const official='https://www.sportdata.org/kickboxing/sportsid/veranstaltung_info_main.php?vernr=2488';
 const timetable='https://www.sportdata.org/setglinc/dtm/dtm_timetable.php?eventid=2488&system=kickboxing';
 assert.strictEqual(context.__events.parseSportdataLink(official).id,'2488','official event URL accepted');
@@ -512,3 +512,59 @@ assert(tripMarkup.includes('Default budget for new competitions')&&tripMarkup.in
 assert(timeline.updateTravelPlan(tripId,'packing','uniform',false));
 assert.equal(timeline.travelPlanFor(tripId).packed.length,0);
 console.log('Phase 298 checks passed: separate travel plans, persistent checklist, template isolation, precise totals and storage rollback.');
+
+
+// Phase 299 — season overview, scoped month counts, and smarter discovery.
+const seasonToday='2026-12-22';
+const seasonRows=[
+ {id:'jan',name:'Élite Open',org:'WKU',city:'Coventry',source:'Kihapp',start:'2027-01-30',end:'2027-02-02',closing:'2027-01-25'},
+ {id:'feb',name:'Danish Open',org:'WAKO',city:'Aalborg',source:'Sportdata',start:'2027-02-05',end:'2027-02-06',closing:'2027-01-22'},
+ {id:'feb2',name:'Western League',org:'GB Grand Slam',city:'Bath',start:'2027-02-06',end:'2027-02-07'},
+ {id:'year2',name:'Next season',start:'2028-04-01',end:'2028-04-01',closing:'2028-03-30'}
+];
+const scopedSeason={...filters,eventLayout:'season',eventMonth:'2027-02',eventPeriod:'upcoming',saved:new Set(['jan','feb2'])};
+const seasonSelect=timeline.timelineSelection(seasonRows,scopedSeason,seasonToday);
+assert.equal(seasonSelect.month,'','season always shows all matching months');
+assert.equal(seasonSelect.list.length,4);
+const years=timeline.timelineSeasonGroups(seasonSelect.list,scopedSeason.saved,seasonToday);
+assert.deepEqual(Array.from(years,([y])=>y),['2027','2028']);
+assert.equal(years[0][1].length,12);
+assert.deepEqual(JSON.parse(JSON.stringify(years[0][1][0])),{month:'2027-01',count:1,saved:1,open:1});
+assert.deepEqual(JSON.parse(JSON.stringify(years[0][1][1])),{month:'2027-02',count:2,saved:1,open:1});
+assert.equal(years[0][1][2].count,0);
+assert.equal(timeline.timelineSeasonGroups(seasonRows,scopedSeason.saved,seasonToday,true)[0][0],'2028');
+const searchSeason=timeline.timelineSelection(seasonRows,{...scopedSeason,query:'coventry ELITE wku KIHAPP'},seasonToday);
+assert.deepEqual(Array.from(searchSeason.list,e=>e.id),['jan'],'search terms match across fields in any order and ignore accents');
+assert.equal(timeline.timelineSelection(seasonRows,{...scopedSeason,query:'elite Aalborg'},seasonToday).list.length,0,'all terms required');
+const monthCountCheck=timeline.timelineSelection(seasonRows,{...scopedSeason,eventLayout:'deadlines',eventMonth:''},seasonToday);
+assert.equal(monthCountCheck.monthCounts.get('2027-02'),1,'deadline month counts omit TBC entries');
+const calendarCountCheck=timeline.timelineSelection(seasonRows,{...scopedSeason,eventLayout:'calendar',eventMonth:'',eventFrom:'2027-02-01',eventTo:'2027-02-02'},seasonToday);
+assert.deepEqual(Array.from(calendarCountCheck.months),['2027-02'],'month counts exclude months outside date scope');
+assert.equal(calendarCountCheck.monthCounts.get('2027-02'),1,'multi-day event is present in overlapping month once');
+assert.equal(timeline.timelineQuickRange(90,'2026-12-22').eventTo,'2027-03-21');
+const sharedSeason=timeline.readSharedTimeline(new URL(timeline.shareTimelineUrl('https://example.test/',scopedSeason)).hash);
+assert.equal(sharedSeason.eventLayout,'season');assert.equal(sharedSeason.eventMonth,'');
+assert.equal(timeline.timelinePreferences({eventLayout:'season'}).eventLayout,'season');
+const pastView=timeline.timelineSeasonGroups(seasonRows,scopedSeason.saved,seasonToday,true);
+assert.equal(pastView[0][0],'2028');
+const offsets=[{left:0,right:340},{left:350,right:690},{left:700,right:1040},{left:1050,right:1390}];
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.timelineVisibleCards(offsets,0,365))),{first:1,last:1},'peek of next card does not count');
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.timelineVisibleCards(offsets,0,1050))),{first:1,last:3});
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.timelineVisibleCards(offsets,690,700))),{first:3,last:4});
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.timelineVisibleCards([],0,300))),{first:0,last:0});
+Object.assign(timeline.state,{...timeline.timelineScopeDefaults(),eventLayout:'season',eventPeriod:'all',tab:'events'});
+const seasonMarkup=timeline.eventsView();
+assert(seasonMarkup.includes('Season overview')&&seasonMarkup.includes('data-season-month='));
+assert(seasonMarkup.includes('Events are counted by start date'));
+assert(!seasonMarkup.includes('id="timelineTrack"'));
+assert(seasonMarkup.includes('data-timeline-days="90"'));
+const monthBtn={dataset:{seasonMonth:'2027-02'}};
+const originalQueryAll=context.document.querySelectorAll;
+context.document.querySelectorAll=selector=>selector==='[data-season-month]'?[monthBtn]:[];
+timeline.bind();monthBtn.onclick();
+assert.equal(timeline.state.eventLayout,'list');assert.equal(timeline.state.eventMonth,'2027-02');
+assert(timeline.eventsView().includes('February 2027'));
+assert(!timeline.eventsView().includes('class="season-overview"'));
+assert.equal(timeline.timelineSelection(events,timeline.state,seasonToday).list.every(e=>e.start.startsWith('2027-02')),true);
+context.document.querySelectorAll=originalQueryAll;
+console.log('Phase 299 checks passed: season month summaries, filtered counts, search normalisation, 90-day range, direct month navigation and carousel position.');
