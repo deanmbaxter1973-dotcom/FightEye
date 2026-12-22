@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='v299';
+const VERSION='v300';
 const TRAVEL_BUDGET_DEFAULTS={travel:180,hotel:240,entry:90,food:80};
 const TRAVEL_PACK_ITEMS={documents:'Passport/licence',uniform:'Uniform',equipment:'Gloves and footpads',food:'Water and food',chargers:'Chargers',medication:'Medication'};
 const ENTRY_PLAN_STAGES={considering:'Considering',ready:'Ready to enter',entered:'Entered',skipping:'Skipping'};
@@ -256,6 +256,8 @@ function uiIcon(name,size=20){
   settings:'<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="8" cy="17" r="2" fill="currentColor" stroke="none"/>',
   theme:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>',
   search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  season:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   filter:'<path d="M3 7h18M6 12h12m-8 5h4"/><circle cx="8" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/>',
   right:'<path d="M5 12h14m-6-6 6 6-6 6"/>',left:'<path d="M19 12H5m6 6-6-6 6-6"/>',
   chevron:'<path d="m9 6 6 6-6 6"/>',
@@ -433,16 +435,23 @@ function timelineEntryPlanPanel(){
  <p id="timelinePlanStatus" role="status"></p>
  ${shown.length?`<ul>${shown.map(e=>`<li><div><strong>${esc(e.name)}</strong><small>${esc(fmt(e.start))} · ${esc(plannerDeadlineLabel(e,today))}${clashIds.has(e.id)?' · Possible date clash':''}</small><button class="ghost" type="button" data-open="${esc(e.id)}">Open event</button></div><label>My entry status for ${esc(e.name)}<select class="search" data-timeline-plan="${esc(e.id)}">${Object.entries(ENTRY_PLAN_STAGES).map(([value,label])=>`<option value="${value}" ${timelinePlanStage(e.id,plans)===value?'selected':''}>${label}</option>`).join('')}</select></label></li>`).join('')}</ul>`:`<p>${rows.length?'No competitions match these planner filters.':'Save an upcoming competition to add it here.'}</p>`}</details>`;
 }
+function timelineCompactEntry(e,today=ukTimelineDay()){
+ if(e.kind||!timelineDateIsValid(e.start)||e.start<=today)return null;
+ if(!timelineDateIsValid(e.closing||''))return {label:'Entry deadline TBC',tone:'unknown'};
+ if(e.closing<today)return {label:'Entry closed '+fmt(e.closing),tone:'closed'};
+ const daysLeft=(Date.parse(e.closing)-Date.parse(today))/86400000;
+ return {label:daysLeft===0?'Entry closes today':'Entry closes '+fmt(e.closing),tone:daysLeft<=14?'soon':'open'};
+}
 function timelineCompactRow(e){
- const saved=state.saved.has(e.id);
- return `<article class="timeline-row"><div><strong>${esc(fmt(e.start))}${e.end!==e.start?' – '+esc(fmt(e.end)):''}</strong><small>${esc(e.status)}</small></div><div><h3>${esc(e.name)}</h3><small>${esc(e.series||e.org)} · ${esc(e.city||e.country||'Location TBC')}</small></div><div class="timeline-row-actions"><button class="ghost" data-save="${esc(e.id)}" aria-pressed="${saved}" aria-label="${saved?'Unsave':'Save'} ${esc(e.name)}">${saved?'Saved':'Save'}</button><button class="primary" data-open="${esc(e.id)}" aria-label="Open ${esc(e.name)}">Open</button>${timelineEventLinks(e)}</div></article>`;
+ const saved=state.saved.has(e.id),entry=timelineCompactEntry(e);
+ return `<article class="timeline-row"><div class="timeline-row-date"><strong>${esc(fmt(e.start))}${e.end!==e.start?' – '+esc(fmt(e.end)):''}</strong><small>${esc(e.status)}</small>${entry?`<small class="compact-entry entry-${entry.tone}">${uiIcon('clock',14)}${esc(entry.label)}</small>`:''}</div><div class="timeline-row-copy"><h3>${e.flag?`<span class="compact-flag" aria-hidden="true">${esc(e.flag)}</span> `:''}${esc(e.name)}</h3><small>${esc(e.series||e.org)} · ${esc(e.city||e.country||'Location TBC')}</small>${e.venue&&e.venue!==e.city?`<small>${esc(e.venue)}</small>`:''}</div><div class="timeline-row-actions"><button class="ghost icon-action ${saved?'is-saved':''}" data-save="${esc(e.id)}" aria-pressed="${saved}" aria-label="${saved?'Unsave':'Save'} ${esc(e.name)}">${uiIcon('star',16)}${saved?'Saved':'Save'}</button><button class="primary" data-open="${esc(e.id)}" aria-label="Open ${esc(e.name)}">Open</button>${timelineEventLinks(e)}</div></article>`;
 }
 function eventsView(){
- const next=events.find(e=>e.start>=ukTimelineDay());
+ const today=ukTimelineDay(),live=events.find(e=>e.start<=today&&e.end>=today),next=events.find(e=>e.start>today);
  const activeFilters=[state.filter!=='All',state.sourceFilter!=='All sources',state.seriesFilter!=='All organisers',state.kindFilter!=='All activities',!!state.countryFilter].filter(Boolean).length;
  const filters=`<select id="filter" class="search" aria-label="Event status or region"><option value="All">All statuses and regions</option>${['Registration Open','Closing Soon','Competition Live','Results Available','Registration Closed','Past event','Date confirmed • entry TBC','UK','Europe','World Cups'].map(x=>`<option ${state.filter===x?'selected':''}>${x}</option>`).join('')}</select><select id="sourceFilter" class="search" aria-label="Event source">${['All sources','Sportdata','Smoothcomp','Kihapp','USA Karate','USA Combat Sports','Original catalogue'].map(x=>`<option ${state.sourceFilter===x?'selected':''}>${x}</option>`).join('')}</select><select id="seriesFilter" class="search" aria-label="Event organiser"><option>All organisers</option>${[...new Set([...events.map(e=>e.series||e.org),state.seriesFilter].filter(x=>x&&x!=='All organisers'))].sort().map(x=>`<option ${state.seriesFilter===x?'selected':''}>${esc(x)}</option>`).join('')}</select><select id="kindFilter" class="search" aria-label="Activity type">${['All activities','Competition','Squad training','Seminar'].map(x=>`<option ${state.kindFilter===x?'selected':''}>${x}</option>`).join('')}</select><select id="countryFilter" class="search" aria-label="Event country"><option value="">All countries</option>${[...new Set([...timelineCountries(events),state.countryFilter].filter(Boolean))].sort().map(country=>`<option value="${esc(country)}" ${state.countryFilter===country?'selected':''}>${esc(country)}</option>`).join('')}</select><button class="ghost" type="button" id="clearTimelineFilters">Clear filters</button>`;
- return `<section class="competition-intro"><div class="intro-copy"><h2>Competitions</h2>${next?`<p>Next listed event · ${esc(fmt(next.start))}</p>`:''}</div></section>
- <section class="calendar-search" aria-label="Find competitions"><div class="search-with-icon">${uiIcon('search',19)}<input id="search" aria-label="Search competitions" class="search" value="${esc(state.query)}" placeholder="Search competitions"></div>${disclosure('event-filters','Filters',`<div class="filter-grid">${filters}</div>`,'filter','filter-disclosure',activeFilters?String(activeFilters)+' active':'')}</section>
+ return `<section class="competition-intro"><div class="intro-copy"><h2>Competitions</h2>${live?`<p>Happening now · ${esc(live.name)}</p>`:next?`<p>Next listed event · ${esc(fmt(next.start))}</p>`:''}</div></section>
+ <section class="calendar-search" aria-label="Find competitions"><div class="search-with-icon">${uiIcon('search',19)}<input id="search" aria-label="Search competitions" class="search" value="${esc(state.query)}" placeholder="Search competitions"><button type="button" id="clearEventSearch" class="search-clear" aria-label="Clear competition search" title="Clear search" ${state.query?'':'hidden'}>${uiIcon('close',18)}</button></div>${disclosure('event-filters','Filters',`<div class="filter-grid">${filters}</div>`,'filter','filter-disclosure',activeFilters?String(activeFilters)+' active':'')}</section>
  ${timelineResults()}
  <section class="stats overview-stats" aria-label="Competition overview"><button class="stat" data-filter-stat="All">${uiIcon('calendar')}<strong>${events.length}</strong><span>Events</span></button><button class="stat" data-filter-stat="Closing Soon">${uiIcon('clock')}<strong>${events.filter(e=>statusFor(e)==='Closing Soon').length}</strong><span>Closing soon</span></button><button class="stat" data-event-period="saved">${uiIcon('star')}<strong>${state.saved.size}</strong><span>Saved</span></button><button class="stat" data-tab="passport">${uiIcon('team')}<strong>${athletes.length}</strong><span>Athletes</span></button></section>`;
 }
@@ -491,14 +500,42 @@ function timelineSeasonGroups(rows,saved,today,reverse=false){
  }
  return [...byYear].sort(([a],[b])=>reverse?b.localeCompare(a):a.localeCompare(b));
 }
+function timelineMonthNeighbours(month,monthCounts){
+ const available=[...monthCounts].filter(([key,count])=>count>0&&timelineDateIsValid(key+'-01')).map(([key])=>key).sort();
+ return {previous:available.filter(key=>key<month).pop()||'',next:available.find(key=>key>month)||''};
+}
+function timelineListedSummary(rows,saved,today){
+ const open=rows.filter(e=>timelineDateIsValid(e.closing||'')&&registrationOpen(e,today));
+ return {count:rows.length,saved:rows.filter(e=>saved.has(e.id)).length,open:open.length,nextDeadline:open.map(e=>e.closing).sort()[0]||''};
+}
+function timelineMonthContext(rows,month,monthCounts,today){
+ const {previous,next}=timelineMonthNeighbours(month,monthCounts),summary=timelineListedSummary(rows,state.saved,today);
+ const move=(key,label,icon)=>`<button type="button" class="ghost icon-btn" data-month-jump="${esc(key)}" aria-label="${key?esc(label+' '+timelineMonthLabel(key)):label}" ${key?'':'disabled'}>${uiIcon(icon,19)}</button>`;
+ return `<section class="timeline-month-context" aria-label="Selected month">
+ <div class="month-context-heading"><div><h3 id="timelineMonthTitle" tabindex="-1">${esc(timelineMonthLabel(month))}</h3><small>${summary.count} ${summary.count===1?'event':'events'} · ${summary.open} open · ${summary.saved} saved</small></div><div class="month-context-navigation">${move(previous,'Previous listed month','left')}${move(next,'Next listed month','right')}</div></div>
+ ${summary.nextDeadline?`<div class="month-context-deadline">${uiIcon('clock',16)}<span>Next published entry deadline <strong>${esc(fmt(summary.nextDeadline))}</strong></span></div>`:''}
+ <button type="button" class="ghost month-return" id="returnToSeason">${uiIcon('season',16)} Season overview</button></section>`;
+}
+function openTimelineSeason(restoreMonth=''){
+ // Clear only the month scope. Keep period, search, filters, saved events and date range.
+ state.eventLayout='season';state.eventMonth='';state.timelineDay='';saveTimelinePreferences();render();
+ const target=timelineDateIsValid(restoreMonth+'-01')?$('[data-season-month="'+restoreMonth+'"]'):null;
+ (target||$('#timelineLayout'))?.focus();
+}
+function openTimelineMonth(month){
+ if(!timelineDateIsValid(month+'-01'))return;
+ state.eventMonth=month;state.eventLayout='list';state.timelineDay='';saveTimelinePreferences();render();
+ ($('#timelineMonthTitle')||$('#timelineMonth'))?.focus();
+}
 function timelineSeasonView(rows,today){
  const years=timelineSeasonGroups(rows,state.saved,today,['past','results'].includes(state.eventPeriod));
  if(!years.length)return '<div class="panel"><h3>No matching events</h3><button class="button" id="reset">Reset filters</button></div>';
  const shortMonth=new Intl.DateTimeFormat('en-GB',{month:'short',timeZone:'UTC'});
- return `<div class="season-overview"><p class="muted">Tap a month to see its competitions. Events are counted by start date.</p>${years.map(([year,months])=>`<section class="season-year" aria-label="${year} season"><h3>${year} <small>${months.reduce((total,m)=>total+m.count,0)} events</small></h3><div class="season-grid">${months.map(m=>{
+ const totals=months=>months.reduce((sum,m)=>({count:sum.count+m.count,open:sum.open+m.open,saved:sum.saved+m.saved}),{count:0,open:0,saved:0});
+ return `<div class="season-overview"><p class="muted">Tap a month to see its competitions. Events are counted by start date.</p>${years.map(([year,months])=>{const total=totals(months);return `<section class="season-year" aria-label="${year} season"><div class="season-year-header"><h3>${year}</h3><div class="season-year-stats" aria-label="${total.count} listed events, ${total.open} open registrations, ${total.saved} saved"><span>${total.count} listed</span><span>${uiIcon('clock',14)} ${total.open} open</span><span>${uiIcon('star',14)} ${total.saved} saved</span></div></div><div class="season-grid">${months.map(m=>{
  const label=shortMonth.format(new Date(m.month+'-01T12:00:00Z')),details=[m.open?m.open+' open':'',m.saved?m.saved+' saved':''].filter(Boolean).join(' · ');
  return m.count?`<button type="button" class="season-month" data-season-month="${m.month}" aria-label="${esc(timelineMonthLabel(m.month))}, ${m.count} ${m.count===1?'event':'events'}${details?', '+esc(details):''}" ${m.month===today.slice(0,7)?'aria-current="date"':''}><span>${esc(label)}</span><strong>${m.count}</strong><small>${esc(details|| (m.count===1?'event':'events'))}</small></button>`:`<div class="season-month season-empty" ${m.month===today.slice(0,7)?'aria-current="date"':''} aria-label="${esc(timelineMonthLabel(m.month))}, no matching events"><span>${esc(label)}</span><strong>—</strong><small>No matches</small></div>`;
- }).join('')}</div></section>`).join('')}</div>`;
+ }).join('')}</div></section>`}).join('')}</div>`;
 }
 function timelineVisibleCards(offsets,scrollLeft,clientWidth){
  if(!offsets.length)return {first:0,last:0};
@@ -612,12 +649,15 @@ function openPlanningDestination(destination){
 }
 function clearTimelineScope(){
  Object.assign(state,timelineScopeDefaults());saveTimelinePreferences();render();
- $('#timelineMonth')?.focus({preventScroll:true});
+ ($('#timelineMonth')||$('#timelineLayout'))?.focus({preventScroll:true});
 }
 function timelineResults(){
  const today=ukTimelineDay(),{months,month:shownMonth,invalidRange,list,monthCounts}=timelineSelection(events,state,today);
  const key=JSON.stringify([state.eventPeriod,shownMonth,state.eventFrom,state.eventTo,state.query,state.filter,state.sourceFilter,state.seriesFilter,state.kindFilter,state.countryFilter]);
  const hasDates=!!(state.eventFrom||state.eventTo),scopeCount=timelineScopeCount(state);
+ const monthContext=shownMonth&&state.eventLayout!=='calendar'&&state.eventLayout!=='season'?timelineMonthContext(list,shownMonth,monthCounts,today):'';
+ const seasonShortcut=state.eventLayout!=='season'&&!monthContext?`<button type="button" class="ghost season-shortcut" id="openSeasonOverview">${uiIcon('season',18)}<span>Season</span></button>`:'';
+ const monthControl=state.eventLayout==='season'?'':`<label>Month<select id="timelineMonth" class="search"><option value="">${state.eventLayout==='calendar'?'Automatic month':'All months'}</option>${months.map(m=>`<option value="${m}" ${m===state.eventMonth?'selected':''}>${esc(timelineMonthLabel(m))} · ${monthCounts.get(m)||0}</option>`).join('')}</select></label>`;
  const navigation=state.eventLayout==='cards'&&list.length>1?`<div class="timeline-navigation"><span class="swipe-label">${uiIcon('right',17)} <span>Swipe to explore <small id="timelineCardPosition">1 of ${list.length}</small></span></span><div class="timeline-arrows"><button class="ghost icon-btn" type="button" id="timelinePrevious" aria-label="Previous event">${uiIcon('left')}</button><button class="ghost icon-btn" type="button" id="timelineNext" aria-label="Next event">${uiIcon('right')}</button></div></div>`:'';
  const dateControls=`<div class="timeline-shortcuts" role="group" aria-label="Quick date ranges">
  <button type="button" class="ghost" data-timeline-days="7">Next 7 days</button><button type="button" class="ghost" data-timeline-days="30">Next 30 days</button><button type="button" class="ghost" data-timeline-days="90">Next 90 days</button>
@@ -631,14 +671,15 @@ function timelineResults(){
  </div>`;
  return `<section class="section competition-calendar" id="timelineResults"><div class="section-head timeline-heading"><div><h2>Competition calendar</h2><small>${list.length} matching events · ${esc(state.eventRefresh||'Published calendar')}</small></div><button class="ghost icon-btn" id="refreshEvents" aria-label="Check for event updates" title="Check for event updates">${uiIcon('refresh',20)}</button></div>
  <div class="event-period" role="group" aria-label="Event period">${[['upcoming','Upcoming'],['open','Registration open'],['past','Past'],['results','Results'],['saved','Saved'],['all','All']].map(([key,label])=>`<button data-event-period="${key}" class="chip ${state.eventPeriod===key?'active':''}" aria-pressed="${state.eventPeriod===key}">${label}</button>`).join('')}</div>
- <div class="timeline-quick-controls"><label>Month<select id="timelineMonth" class="search" ${state.eventLayout==='season'?'disabled':''}><option value="">${state.eventLayout==='calendar'?'Automatic month':'All months'}</option>${months.map(m=>`<option value="${m}" ${m===state.eventMonth?'selected':''}>${esc(timelineMonthLabel(m))} · ${monthCounts.get(m)||0}</option>`).join('')}</select></label>
- <label>View<select id="timelineLayout" class="search"><option value="cards">Swipe cards</option><option value="list" ${state.eventLayout==='list'?'selected':''}>Compact list</option><option value="deadlines" ${state.eventLayout==='deadlines'?'selected':''}>Entry deadlines</option><option value="calendar" ${state.eventLayout==='calendar'?'selected':''}>Month calendar</option><option value="season" ${state.eventLayout==='season'?'selected':''}>Season overview</option></select></label>
+ <div class="timeline-quick-controls ${state.eventLayout==='season'?'season-controls':seasonShortcut?'with-season-shortcut':''}">${monthControl}
+ <label>View<select id="timelineLayout" class="search"><option value="cards">Swipe cards</option><option value="list" ${state.eventLayout==='list'?'selected':''}>Compact list</option><option value="deadlines" ${state.eventLayout==='deadlines'?'selected':''}>Entry deadlines</option><option value="calendar" ${state.eventLayout==='calendar'?'selected':''}>Month calendar</option><option value="season" ${state.eventLayout==='season'?'selected':''}>Season overview</option></select></label>${seasonShortcut}
  </div>
  ${scopeCount?`<div class="timeline-scope"><span>${scopeCount} active ${scopeCount===1?'filter':'filters'}</span><button type="button" class="ghost" id="clearTimelineScope">Clear filters</button></div>`:''}
  ${timelinePlanningShortcuts(today)}
  ${state.eventPeriod==='saved'?timelineEntryPlanPanel():''}
+ ${monthContext}
  ${navigation}
- ${invalidRange?'<p role="alert">Enter a valid date range. The to date must be on or after the from date.</p>':''}${state.eventLayout==='deadlines'?'<p class="muted">Shows open registrations with a published closing date, soonest deadline first. Date filters apply to event dates.</p>':''}${state.eventLayout==='season'?timelineSeasonView(list,today):state.eventLayout==='calendar'?timelineCalendarView(list,shownMonth,{from:state.eventFrom,to:state.eventTo}):list.length?(state.eventLayout==='deadlines'?`<div class="timeline-list">${list.map(timelineDeadlineRow).join('')}</div>`:state.eventLayout==='list'?`<div class="timeline-list">${timelineMonthGroups(list).map(([month,rows])=>`<section class="timeline-month"><h3>${esc(timelineMonthLabel(month))} <small>${rows.length} ${rows.length===1?'event':'events'}</small></h3>${rows.map(timelineCompactRow).join('')}</section>`).join('')}</div>`:`<div class="carousel" id="timelineTrack" data-timeline-key="${esc(key)}" role="region" aria-label="Competition timeline" tabindex="0">${list.map(eventCard).join('')}</div>`):'<div class="panel"><h3>No matching events</h3><button class="button" id="reset">Reset filters</button></div>'}
+ ${invalidRange?'<p role="alert">Enter a valid date range. The to date must be on or after the from date.</p>':''}${state.eventLayout==='deadlines'?'<p class="muted">Shows open registrations with a published closing date, soonest deadline first. Date filters apply to event dates.</p>':''}${state.eventLayout==='season'?timelineSeasonView(list,today):state.eventLayout==='calendar'?timelineCalendarView(list,shownMonth,{from:state.eventFrom,to:state.eventTo}):list.length?(state.eventLayout==='deadlines'?`<div class="timeline-list">${list.map(timelineDeadlineRow).join('')}</div>`:state.eventLayout==='list'?`<div class="timeline-list">${timelineMonthGroups(list).map(([month,rows])=>`<section class="timeline-month">${monthContext?'':`<h3>${esc(timelineMonthLabel(month))} <small>${rows.length} ${rows.length===1?'event':'events'}</small></h3>`}${rows.map(timelineCompactRow).join('')}</section>`).join('')}</div>`:`<div class="carousel" id="timelineTrack" data-timeline-key="${esc(key)}" role="region" aria-label="Competition timeline" tabindex="0">${list.map(eventCard).join('')}</div>`):'<div class="panel"><h3>No matching events</h3><button class="button" id="reset">Reset filters</button></div>'}
  <div class="calendar-utilities">${disclosure('timeline-dates','Date range',dateControls,'calendar','',hasDates?'Active':'')}${disclosure('timeline-exports','Export, reminders & share',exportControls,'download')}</div>
  ${state.sourceFilter==='USA Combat Sports'?'<p class="muted">No dated USA Combat Sports event listings have been verified yet.</p>':''}${timelineChangesPanel()}${state.eventPeriod==='saved'?timelineComparePanel():''}${timelineConflictsPanel(today)}
  </section>`;
@@ -1368,8 +1409,12 @@ function bind(){
  });
  const month=$('#timelineMonth');if(month)month.onchange=()=>{state.eventMonth=month.value;state.timelineDay='';render()};
  const layout=$('#timelineLayout');if(layout)layout.onchange=()=>{state.eventLayout=layout.value;if(layout.value==='season'){state.eventMonth='';state.timelineDay=''}saveTimelinePreferences();render();$('#timelineLayout')?.focus({preventScroll:true})};
- $$('[data-season-month]').forEach(button=>button.onclick=()=>{
-  state.eventMonth=button.dataset.seasonMonth;state.eventLayout='list';state.timelineDay='';saveTimelinePreferences();render();$('#timelineMonth')?.focus({preventScroll:true});
+ $$('[data-season-month]').forEach(button=>button.onclick=()=>openTimelineMonth(button.dataset.seasonMonth));
+ const seasonShortcut=$('#openSeasonOverview');if(seasonShortcut)seasonShortcut.onclick=()=>openTimelineSeason();
+ const returnSeason=$('#returnToSeason');if(returnSeason)returnSeason.onclick=()=>openTimelineSeason(state.eventMonth);
+ $$('[data-month-jump]').forEach(button=>button.onclick=()=>{
+  const target=button.dataset.monthJump;if(!timelineDateIsValid(target+'-01'))return;
+  state.eventMonth=target;state.timelineDay='';render();$('#timelineMonthTitle')?.focus();
  });
  const track=$('#timelineTrack'),previous=$('#timelinePrevious'),next=$('#timelineNext');
  if(track&&previous&&next){
@@ -1389,7 +1434,9 @@ function bind(){
   if(typeof ResizeObserver!=='undefined'){timelineResizeObserver=new ResizeObserver(sync);timelineResizeObserver.observe(track)}
   sync();
  }
- const q=$('#search');if(q)q.oninput=e=>{state.query=e.target.value;clearTimeout(window.__q);window.__q=setTimeout(()=>{const results=$('#timelineResults');if(state.tab!=='events'||!results)return;rememberDisclosures();results.outerHTML=timelineResults();bind()},120)};
+ const q=$('#search'),clearEventSearch=$('#clearEventSearch');
+ if(q)q.oninput=e=>{state.query=e.target.value;if(clearEventSearch)clearEventSearch.hidden=!state.query;clearTimeout(window.__q);window.__q=setTimeout(()=>{const results=$('#timelineResults');if(state.tab!=='events'||!results)return;rememberDisclosures();results.outerHTML=timelineResults();bind()},120)};
+ if(clearEventSearch)clearEventSearch.onclick=()=>{clearTimeout(window.__q);state.query='';render();$('#search')?.focus({preventScroll:true})};
  const country=$('#countryFilter');if(country)country.onchange=()=>{state.countryFilter=country.value;state.eventMonth='';saveTimelinePreferences();render()};
  const clearTimeline=$('#clearTimelineFilters');if(clearTimeline)clearTimeline.onclick=resetTimelineFilters;
  $$('[data-planning-destination]').forEach(button=>button.onclick=()=>openPlanningDestination(button.dataset.planningDestination));
