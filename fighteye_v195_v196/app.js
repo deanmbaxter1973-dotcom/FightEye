@@ -1,13 +1,15 @@
 (function(){
 'use strict';
-const VERSION='v295';
+const VERSION='v300';
+const TRAVEL_BUDGET_DEFAULTS={travel:180,hotel:240,entry:90,food:80};
+const TRAVEL_PACK_ITEMS={documents:'Passport/licence',uniform:'Uniform',equipment:'Gloves and footpads',food:'Water and food',chargers:'Chargers',medication:'Medication'};
 const ENTRY_PLAN_STAGES={considering:'Considering',ready:'Ready to enter',entered:'Entered',skipping:'Skipping'};
 const ICLOUD_FEED='https://raw.githubusercontent.com/deanmbaxter1973-dotcom/FightEye/main/fighteye_v195_v196/data/events.ics';
 const UK_TIMELINE_DATE=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
 const events=(window.FIGHTEYE_EVENTS||[]).map(e=>({...e,status:statusFor(e)})).sort((a,b)=>new Date(a.start)-new Date(b.start));
 const athletes=[...(window.FIGHTEYE_ATHLETES||[])];
 const persisted=readStore();
-const state={tab:'events',apiHealth:'Not checked',syncReport:null,integrationSource:'All',analyticsAthlete:persisted.analyticsAthlete||athletes[0]?.id||'',analyticsGoal:persisted.analyticsGoal||'Ranking',productionReport:null,query:'',filter:'All',sourceFilter:'All sources',seriesFilter:'All organisers',kindFilter:'All activities',saved:new Set(persisted.saved||['gb-grand-slam-2-2026','wku-worlds-2026']),budget:persisted.budget||{travel:180,hotel:240,entry:90,food:80},attendance:persisted.attendance||{},parentAthlete:persisted.parentAthlete||athletes[0]?.id||'',rankFinish:1,adminEvents:persisted.adminEvents||[],toast:'',weightRange:['30','90','365','all'].includes(persisted.weightRange)?persisted.weightRange:'90',weightUnit:persisted.weightUnit==='lb'?'lb':'kg'};
+const state={tab:'events',apiHealth:'Not checked',syncReport:null,integrationSource:'All',analyticsAthlete:persisted.analyticsAthlete||athletes[0]?.id||'',analyticsGoal:persisted.analyticsGoal||'Ranking',productionReport:null,query:'',filter:'All',sourceFilter:'All sources',seriesFilter:'All organisers',kindFilter:'All activities',saved:new Set(persisted.saved||['gb-grand-slam-2-2026','wku-worlds-2026']),budget:normaliseTravelBudget(persisted.budget,TRAVEL_BUDGET_DEFAULTS),attendance:persisted.attendance||{},parentAthlete:persisted.parentAthlete||athletes[0]?.id||'',rankFinish:1,adminEvents:persisted.adminEvents||[],toast:'',weightRange:['30','90','365','all'].includes(persisted.weightRange)?persisted.weightRange:'90',weightUnit:persisted.weightUnit==='lb'?'lb':'kg'};
 state.groups=Array.isArray(persisted.groups)&&persisted.groups.length?persisted.groups:[{id:'prestige-martial-arts',name:'Prestige Martial Arts',kind:'club',country:'United Kingdom',memberIds:athletes.map(a=>a.id)}];
 state.customAthletes=Array.isArray(persisted.customAthletes)?persisted.customAthletes:[];
 for(const athlete of state.customAthletes)if(athlete?.id){const existing=athletes.find(a=>a.id===athlete.id);if(existing)Object.assign(existing,athlete);else athletes.push(athlete)}
@@ -31,6 +33,7 @@ const initialTimeline=typeof location==='undefined'?null:readSharedTimeline(loca
 if(initialTimeline)Object.assign(state,initialTimeline);
 state.eventChanges=readEventChanges();
 state.disclosures=new Set();
+state.detailEventId='';state.detailTrigger=null;state.travelEventId='';state.travelPlans=readTravelPlans(persisted.travelPlans,state.budget);
 try{if(localStorage.getItem('fighteye-theme')==='light')document.body?.classList.add('light')}catch{}
 state.adminEvents.forEach(e=>{if(!events.some(x=>x.id===e.id))events.push({...e,status:statusFor(e)});});
 events.sort((a,b)=>new Date(a.start)-new Date(b.start));
@@ -142,7 +145,7 @@ function injuryPanel(group,members){
  return `<section class="panel injury-panel"><div class="section-head"><div><h3>Injury tracker • ${esc(athletes.find(a=>a.id===state.injuryAthleteId)?.name||group.name)}</h3><small>${records.filter(x=>x.status!=='Cleared').length} active or awaiting review</small></div><button class="ghost" id="injuryLock">Lock</button></div><p class="muted">Stored only in this browser and never sent to FightEye servers. A follow-up date does not clear an athlete to train or compete. Confirm decisions with an appropriate clinician.</p>${members.length?`<form id="injuryForm" class="injury-form"><h4>Add injury</h4><label>Athlete<select class="budget" name="athleteId" required>${members.filter(a=>!state.injuryAthleteId||a.id===state.injuryAthleteId).map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></label><label>Date noted<input class="budget" name="date" type="date" required value="${new Date().toLocaleDateString('en-CA',{timeZone:'Europe/London'})}"></label><label>Area / injury<input class="budget" name="area" maxlength="80" required placeholder="e.g. ankle"></label><label>Severity<select class="budget" name="severity" required><option value="Unspecified">Not assessed</option><option value="Mild">Mild</option><option value="Moderate">Moderate</option><option value="Severe">Severe</option></select></label><label>Treatment / care given<textarea class="budget" name="treatment" maxlength="500" rows="3" placeholder="Record care given or advice received"></textarea></label><label>Expected time out<input class="budget" name="duration" type="number" min="0" max="3650" step="1" placeholder="Number"></label><label>Unit<select class="budget" name="durationUnit"><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></label><label>Brief note<textarea class="budget" name="note" maxlength="500" rows="3" placeholder="What was reported?"></textarea></label><label>Follow-up date (optional)<input class="budget" name="reviewDate" type="date"></label><button class="button" type="submit">Save injury record</button></form>`:'<p>Add an athlete to this club or team before logging an injury.</p>'}<div class="injury-list">${records.length?records.map(x=>{const a=athletes.find(y=>y.id===x.athleteId);return `<article class="injury-record"><strong>${esc(a?.name||'Former member')} • ${esc(x.area)}</strong><small>${esc(x.date)}${x.reviewDate?' • Follow-up '+esc(x.reviewDate):''}</small><div class="injury-facts"><span>Severity: <b>${esc(x.severity||'Not assessed')}</b></span><span>Expected time out: <b>${x.duration!==undefined&&x.duration!==''?`${esc(x.duration)} ${esc(x.durationUnit||'days')}`:'Not recorded'}</b></span>${x.resolvedDate?`<span>Actual length: <b>${Math.max(0,Math.round((Date.parse(x.resolvedDate+'T12:00:00Z')-Date.parse(x.date+'T12:00:00Z'))/86400000))} days</b></span>`:''}</div><p><b>Treatment / care:</b> ${esc(x.treatment||'Not recorded')}</p><p>${esc(x.note||'No further note')}</p><label>Resolved date (optional)<input class="budget" type="date" data-injury-resolved="${esc(x.id)}" value="${esc(x.resolvedDate||'')}" min="${esc(x.date)}"></label><label>Status<select class="budget" data-injury-status="${esc(x.id)}">${['Active','Modified training','Awaiting review','Cleared'].map(v=>`<option ${x.status===v?'selected':''}>${v}</option>`).join('')}</select></label><button class="ghost" data-delete-injury="${esc(x.id)}">Delete record</button></article>`}).join(''):'<p class="muted">No injury records for this club or team.</p>'}</div></section>`;
 }
 function readStore(){try{return JSON.parse(localStorage.getItem('fighteye-v192')||'{}')}catch{return{}}}
-function saveStore(){localStorage.setItem('fighteye-v192',JSON.stringify({saved:[...state.saved],budget:state.budget,attendance:state.attendance,parentAthlete:state.parentAthlete,adminEvents:state.adminEvents,analyticsAthlete:state.analyticsAthlete,analyticsGoal:state.analyticsGoal,groups:state.groups,competitionPlans:state.competitionPlans,competitionEventId:state.competitionEventId,customAthletes:state.customAthletes,selectedGroup:state.selectedGroup,rosterCache:state.rosterCache,weightRange:state.weightRange,weightUnit:state.weightUnit,rosterReviews:state.rosterReviews}));}
+function saveStore(){localStorage.setItem('fighteye-v192',JSON.stringify({saved:[...state.saved],budget:state.budget,travelPlans:Object.fromEntries(state.travelPlans),attendance:state.attendance,parentAthlete:state.parentAthlete,adminEvents:state.adminEvents,analyticsAthlete:state.analyticsAthlete,analyticsGoal:state.analyticsGoal,groups:state.groups,competitionPlans:state.competitionPlans,competitionEventId:state.competitionEventId,customAthletes:state.customAthletes,selectedGroup:state.selectedGroup,rosterCache:state.rosterCache,weightRange:state.weightRange,weightUnit:state.weightUnit,rosterReviews:state.rosterReviews}));}
 function seedBristolPrestigeEntry(){
  const marker='fighteye-bristol-prestige-2026-v1';
  if(localStorage.getItem(marker)==='done')return;
@@ -253,6 +256,8 @@ function uiIcon(name,size=20){
   settings:'<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="8" cy="17" r="2" fill="currentColor" stroke="none"/>',
   theme:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>',
   search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  season:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   filter:'<path d="M3 7h18M6 12h12m-8 5h4"/><circle cx="8" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/>',
   right:'<path d="M5 12h14m-6-6 6 6-6 6"/>',left:'<path d="M19 12H5m6 6-6-6 6-6"/>',
   chevron:'<path d="m9 6 6 6-6 6"/>',
@@ -303,13 +308,21 @@ function timelineMonthGroups(rows){
 }
 function timelinePreferences(value={}){
  const clean=(key,fallback)=>typeof value?.[key]==='string'&&value[key].length<=100?value[key]:fallback;
- return {eventLayout:['list','deadlines','calendar'].includes(value?.eventLayout)?value.eventLayout:'cards',countryFilter:clean('countryFilter',''),filter:clean('filter','All'),sourceFilter:clean('sourceFilter','All sources'),seriesFilter:clean('seriesFilter','All organisers'),kindFilter:clean('kindFilter','All activities')};
+ return {eventLayout:['list','deadlines','calendar','season'].includes(value?.eventLayout)?value.eventLayout:'cards',countryFilter:clean('countryFilter',''),filter:clean('filter','All'),sourceFilter:clean('sourceFilter','All sources'),seriesFilter:clean('seriesFilter','All organisers'),kindFilter:clean('kindFilter','All activities')};
 }
 function readTimelinePreferences(){try{return timelinePreferences(JSON.parse(localStorage.getItem('fighteye-timeline-v1')))}catch{return timelinePreferences()}}
 function saveTimelinePreferences(){try{localStorage.setItem('fighteye-timeline-v1',JSON.stringify(timelinePreferences(state)))}catch{/* Timeline remains usable for this session. */}}
+function timelineSearchWords(value){
+ return String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase('en-GB').replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(/\s+/).filter(Boolean);
+}
+function timelineSearchMatches(e,words){
+ if(!words.length)return true;
+ const text=timelineSearchWords([e.name,e.org,e.city,e.country,e.venue,e.series,e.source,e.kind].filter(Boolean).join(' ')).join(' ');
+ return words.every(word=>text.includes(word));
+}
 function timelineMatches(rows,filters,now){
- const q=filters.query.trim().toLowerCase();
- return rows.filter(e=>(!filters.countryFilter||e.country===filters.countryFilter)&&(filters.eventPeriod==='all'||filters.eventPeriod==='saved'&&filters.saved.has(e.id)||filters.eventPeriod!=='saved'&&(filters.eventPeriod==='results'?e.end<now&&!e.kind&&!!timelineHttpsUrl(e.resultsUrl):filters.eventPeriod==='past'?e.end<now:filters.eventPeriod==='open'?registrationOpen(e,now):e.end>=now))&&(filters.filter==='All'||statusFor(e,now)===filters.filter||(e.collection||[]).includes(filters.filter))&&(filters.sourceFilter==='All sources'||(e.source||'Original catalogue').startsWith(filters.sourceFilter))&&(filters.seriesFilter==='All organisers'||(e.series||e.org)===filters.seriesFilter)&&(filters.kindFilter==='All activities'||(e.kind||'Competition')===filters.kindFilter)&&[e.name,e.org,e.city,e.country,e.venue,e.series].join(' ').toLowerCase().includes(q)).map(e=>({...e,status:statusFor(e,now)})).sort((a,b)=>(['past','results'].includes(filters.eventPeriod)?b.start.localeCompare(a.start):a.start.localeCompare(b.start))||a.name.localeCompare(b.name));
+ const words=timelineSearchWords(filters.query);
+ return rows.filter(e=>(!filters.countryFilter||e.country===filters.countryFilter)&&(filters.eventPeriod==='all'||filters.eventPeriod==='saved'&&filters.saved.has(e.id)||filters.eventPeriod!=='saved'&&(filters.eventPeriod==='results'?e.end<now&&!e.kind&&!!timelineHttpsUrl(e.resultsUrl):filters.eventPeriod==='past'?e.end<now:filters.eventPeriod==='open'?registrationOpen(e,now):e.end>=now))&&(filters.filter==='All'||statusFor(e,now)===filters.filter||(e.collection||[]).includes(filters.filter))&&(filters.sourceFilter==='All sources'||(e.source||'Original catalogue').startsWith(filters.sourceFilter))&&(filters.seriesFilter==='All organisers'||(e.series||e.org)===filters.seriesFilter)&&(filters.kindFilter==='All activities'||(e.kind||'Competition')===filters.kindFilter)&&timelineSearchMatches(e,words)).map(e=>({...e,status:statusFor(e,now)})).sort((a,b)=>(['past','results'].includes(filters.eventPeriod)?b.start.localeCompare(a.start):a.start.localeCompare(b.start))||a.name.localeCompare(b.name));
 }
 function timelineMonthLabel(month){
  return new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T12:00:00Z'));
@@ -399,7 +412,7 @@ function timelineEntryPlanPanel(){
  const weekEnd=timelineQuickRange(7,today).eventTo,soon=deadlines.filter(e=>e.closing<=weekEnd).length;
  const clashes=timelinePlannerClashes(rows,plans,today);
  const clashIds=new Set(clashes.flatMap(pair=>pair.map(e=>e.id)));
- return `<details class="panel timeline-entry-planner" ${state.entryPlannerOpen?'open':''}>
+ return `<details id="timelineEntryPlanner" class="panel timeline-entry-planner" ${state.entryPlannerOpen?'open':''}>
  <summary>My entry planner · ${rows.length} upcoming saved competitions</summary>
  <p>Entry status stays on this device. Submit and confirm entries with the organiser.</p>
  <div class="timeline-planner-actions">
@@ -422,16 +435,23 @@ function timelineEntryPlanPanel(){
  <p id="timelinePlanStatus" role="status"></p>
  ${shown.length?`<ul>${shown.map(e=>`<li><div><strong>${esc(e.name)}</strong><small>${esc(fmt(e.start))} · ${esc(plannerDeadlineLabel(e,today))}${clashIds.has(e.id)?' · Possible date clash':''}</small><button class="ghost" type="button" data-open="${esc(e.id)}">Open event</button></div><label>My entry status for ${esc(e.name)}<select class="search" data-timeline-plan="${esc(e.id)}">${Object.entries(ENTRY_PLAN_STAGES).map(([value,label])=>`<option value="${value}" ${timelinePlanStage(e.id,plans)===value?'selected':''}>${label}</option>`).join('')}</select></label></li>`).join('')}</ul>`:`<p>${rows.length?'No competitions match these planner filters.':'Save an upcoming competition to add it here.'}</p>`}</details>`;
 }
+function timelineCompactEntry(e,today=ukTimelineDay()){
+ if(e.kind||!timelineDateIsValid(e.start)||e.start<=today)return null;
+ if(!timelineDateIsValid(e.closing||''))return {label:'Entry deadline TBC',tone:'unknown'};
+ if(e.closing<today)return {label:'Entry closed '+fmt(e.closing),tone:'closed'};
+ const daysLeft=(Date.parse(e.closing)-Date.parse(today))/86400000;
+ return {label:daysLeft===0?'Entry closes today':'Entry closes '+fmt(e.closing),tone:daysLeft<=14?'soon':'open'};
+}
 function timelineCompactRow(e){
- const saved=state.saved.has(e.id);
- return `<article class="timeline-row"><div><strong>${esc(fmt(e.start))}${e.end!==e.start?' – '+esc(fmt(e.end)):''}</strong><small>${esc(e.status)}</small></div><div><h3>${esc(e.name)}</h3><small>${esc(e.series||e.org)} · ${esc(e.city||e.country||'Location TBC')}</small></div><div class="timeline-row-actions"><button class="ghost" data-save="${esc(e.id)}" aria-pressed="${saved}" aria-label="${saved?'Unsave':'Save'} ${esc(e.name)}">${saved?'Saved':'Save'}</button><button class="primary" data-open="${esc(e.id)}" aria-label="Open ${esc(e.name)}">Open</button>${timelineEventLinks(e)}</div></article>`;
+ const saved=state.saved.has(e.id),entry=timelineCompactEntry(e);
+ return `<article class="timeline-row"><div class="timeline-row-date"><strong>${esc(fmt(e.start))}${e.end!==e.start?' – '+esc(fmt(e.end)):''}</strong><small>${esc(e.status)}</small>${entry?`<small class="compact-entry entry-${entry.tone}">${uiIcon('clock',14)}${esc(entry.label)}</small>`:''}</div><div class="timeline-row-copy"><h3>${e.flag?`<span class="compact-flag" aria-hidden="true">${esc(e.flag)}</span> `:''}${esc(e.name)}</h3><small>${esc(e.series||e.org)} · ${esc(e.city||e.country||'Location TBC')}</small>${e.venue&&e.venue!==e.city?`<small>${esc(e.venue)}</small>`:''}</div><div class="timeline-row-actions"><button class="ghost icon-action ${saved?'is-saved':''}" data-save="${esc(e.id)}" aria-pressed="${saved}" aria-label="${saved?'Unsave':'Save'} ${esc(e.name)}">${uiIcon('star',16)}${saved?'Saved':'Save'}</button><button class="primary" data-open="${esc(e.id)}" aria-label="Open ${esc(e.name)}">Open</button>${timelineEventLinks(e)}</div></article>`;
 }
 function eventsView(){
- const next=events.find(e=>e.start>=ukTimelineDay());
+ const today=ukTimelineDay(),live=events.find(e=>e.start<=today&&e.end>=today),next=events.find(e=>e.start>today);
  const activeFilters=[state.filter!=='All',state.sourceFilter!=='All sources',state.seriesFilter!=='All organisers',state.kindFilter!=='All activities',!!state.countryFilter].filter(Boolean).length;
  const filters=`<select id="filter" class="search" aria-label="Event status or region"><option value="All">All statuses and regions</option>${['Registration Open','Closing Soon','Competition Live','Results Available','Registration Closed','Past event','Date confirmed • entry TBC','UK','Europe','World Cups'].map(x=>`<option ${state.filter===x?'selected':''}>${x}</option>`).join('')}</select><select id="sourceFilter" class="search" aria-label="Event source">${['All sources','Sportdata','Smoothcomp','Kihapp','USA Karate','USA Combat Sports','Original catalogue'].map(x=>`<option ${state.sourceFilter===x?'selected':''}>${x}</option>`).join('')}</select><select id="seriesFilter" class="search" aria-label="Event organiser"><option>All organisers</option>${[...new Set([...events.map(e=>e.series||e.org),state.seriesFilter].filter(x=>x&&x!=='All organisers'))].sort().map(x=>`<option ${state.seriesFilter===x?'selected':''}>${esc(x)}</option>`).join('')}</select><select id="kindFilter" class="search" aria-label="Activity type">${['All activities','Competition','Squad training','Seminar'].map(x=>`<option ${state.kindFilter===x?'selected':''}>${x}</option>`).join('')}</select><select id="countryFilter" class="search" aria-label="Event country"><option value="">All countries</option>${[...new Set([...timelineCountries(events),state.countryFilter].filter(Boolean))].sort().map(country=>`<option value="${esc(country)}" ${state.countryFilter===country?'selected':''}>${esc(country)}</option>`).join('')}</select><button class="ghost" type="button" id="clearTimelineFilters">Clear filters</button>`;
- return `<section class="competition-intro"><div class="intro-copy"><h2>Competitions</h2>${next?`<p>Next listed event · ${esc(fmt(next.start))}</p>`:''}</div></section>
- <section class="calendar-search" aria-label="Find competitions"><div class="search-with-icon">${uiIcon('search',19)}<input id="search" aria-label="Search competitions" class="search" value="${esc(state.query)}" placeholder="Search competitions"></div>${disclosure('event-filters','Filters',`<div class="filter-grid">${filters}</div>`,'filter','filter-disclosure',activeFilters?String(activeFilters)+' active':'')}</section>
+ return `<section class="competition-intro"><div class="intro-copy"><h2>Competitions</h2>${live?`<p>Happening now · ${esc(live.name)}</p>`:next?`<p>Next listed event · ${esc(fmt(next.start))}</p>`:''}</div></section>
+ <section class="calendar-search" aria-label="Find competitions"><div class="search-with-icon">${uiIcon('search',19)}<input id="search" aria-label="Search competitions" class="search" value="${esc(state.query)}" placeholder="Search competitions"><button type="button" id="clearEventSearch" class="search-clear" aria-label="Clear competition search" title="Clear search" ${state.query?'':'hidden'}>${uiIcon('close',18)}</button></div>${disclosure('event-filters','Filters',`<div class="filter-grid">${filters}</div>`,'filter','filter-disclosure',activeFilters?String(activeFilters)+' active':'')}</section>
  ${timelineResults()}
  <section class="stats overview-stats" aria-label="Competition overview"><button class="stat" data-filter-stat="All">${uiIcon('calendar')}<strong>${events.length}</strong><span>Events</span></button><button class="stat" data-filter-stat="Closing Soon">${uiIcon('clock')}<strong>${events.filter(e=>statusFor(e)==='Closing Soon').length}</strong><span>Closing soon</span></button><button class="stat" data-event-period="saved">${uiIcon('star')}<strong>${state.saved.size}</strong><span>Saved</span></button><button class="stat" data-tab="passport">${uiIcon('team')}<strong>${athletes.length}</strong><span>Athletes</span></button></section>`;
 }
@@ -445,23 +465,87 @@ function timelineSelection(rows,filters,today){
  const matches=timelineMatches(rows,filters,today);
  const from=filters.eventFrom||'',to=filters.eventTo||'';
  const invalidRange=!!((from&&!timelineDateIsValid(from))||(to&&!timelineDateIsValid(to))||(from&&to&&from>to));
- const ranged=invalidRange?[]:matches.filter(e=>(!from||e.end>=from)&&(!to||e.start<=to));
- const calendar=filters.eventLayout==='calendar';
- const monthSet=new Set();
+ let ranged=invalidRange?[]:matches.filter(e=>(!from||e.end>=from)&&(!to||e.start<=to));
+ const calendar=filters.eventLayout==='calendar',season=filters.eventLayout==='season';
+ if(filters.eventLayout==='deadlines')ranged=ranged.filter(e=>timelineDateIsValid(e.closing||'')&&registrationOpen(e,today));
+ const monthCounts=new Map();
  for(const e of ranged){
+  if(!timelineDateIsValid(e.start)||!timelineDateIsValid(e.end)||e.start>e.end)continue;
   let key=e.start.slice(0,7);
-  if(!calendar||(!from||key>=from.slice(0,7))&&(!to||key<=to.slice(0,7)))monthSet.add(key);
-  if(calendar&&timelineDateIsValid(e.start)&&timelineDateIsValid(e.end)){
-   const cursor=new Date(key+'-01T12:00:00Z');
-   for(let i=0;i<24;i++){cursor.setUTCMonth(cursor.getUTCMonth()+1);key=cursor.toISOString().slice(0,7);if(key>e.end.slice(0,7))break;monthSet.add(key)}
-  }
+  if(calendar){
+   if(from&&key<from.slice(0,7))key=from.slice(0,7);
+   const end=to&&to<e.end?to.slice(0,7):e.end.slice(0,7);
+   for(let i=0;i<24&&key&&key<=end;i++,key=adjacentTimelineMonth(key,1))
+    monthCounts.set(key,(monthCounts.get(key)||0)+1);
+  }else monthCounts.set(key,(monthCounts.get(key)||0)+1);
  }
- if(filters.eventMonth)monthSet.add(filters.eventMonth);
- const months=[...monthSet].filter(m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(m)).sort((a,b)=>['past','results'].includes(filters.eventPeriod)?b.localeCompare(a):a.localeCompare(b));
- const month=filters.eventMonth||(calendar?(months.includes(today.slice(0,7))?today.slice(0,7):months[0]||today.slice(0,7)):'');
+ const selected=!season&&/^\d{4}-(0[1-9]|1[0-2])$/.test(filters.eventMonth||'')?filters.eventMonth:'';
+ if(selected&&!monthCounts.has(selected))monthCounts.set(selected,0);
+ const months=[...monthCounts.keys()].sort((a,b)=>['past','results'].includes(filters.eventPeriod)?b.localeCompare(a):a.localeCompare(b));
+ const month=selected||(calendar?(months.includes(today.slice(0,7))?today.slice(0,7):months[0]||today.slice(0,7)):'');
  const list=ranged.filter(e=>!month||(calendar&&((from&&month<from.slice(0,7))||(to&&month>to.slice(0,7)))?false:calendar?e.start.slice(0,7)<=month&&e.end.slice(0,7)>=month:e.start.startsWith(month+'-')));
- if(filters.eventLayout==='deadlines')return {months,month,invalidRange,list:list.filter(e=>timelineDateIsValid(e.closing||'')&&registrationOpen(e,today)).sort((a,b)=>a.closing.localeCompare(b.closing)||a.start.localeCompare(b.start)||a.name.localeCompare(b.name))};
- return {months,month,invalidRange,list};
+ if(filters.eventLayout==='deadlines')list.sort((a,b)=>a.closing.localeCompare(b.closing)||a.start.localeCompare(b.start)||a.name.localeCompare(b.name));
+ return {months,month,invalidRange,list,monthCounts};
+}
+function timelineSeasonGroups(rows,saved,today,reverse=false){
+ const byYear=new Map();
+ for(const e of rows){
+  if(!timelineDateIsValid(e.start)||!timelineDateIsValid(e.end)||e.end<e.start)continue;
+  const year=e.start.slice(0,4),index=Number(e.start.slice(5,7))-1;
+  if(!byYear.has(year))byYear.set(year,Array.from({length:12},(_,i)=>({month:year+'-'+String(i+1).padStart(2,'0'),count:0,saved:0,open:0})));
+  const slot=byYear.get(year)[index];
+  slot.count++;
+  if(saved.has(e.id))slot.saved++;
+  if(registrationOpen(e,today)&&timelineDateIsValid(e.closing))slot.open++;
+ }
+ return [...byYear].sort(([a],[b])=>reverse?b.localeCompare(a):a.localeCompare(b));
+}
+function timelineMonthNeighbours(month,monthCounts){
+ const available=[...monthCounts].filter(([key,count])=>count>0&&timelineDateIsValid(key+'-01')).map(([key])=>key).sort();
+ return {previous:available.filter(key=>key<month).pop()||'',next:available.find(key=>key>month)||''};
+}
+function timelineListedSummary(rows,saved,today){
+ const open=rows.filter(e=>timelineDateIsValid(e.closing||'')&&registrationOpen(e,today));
+ return {count:rows.length,saved:rows.filter(e=>saved.has(e.id)).length,open:open.length,nextDeadline:open.map(e=>e.closing).sort()[0]||''};
+}
+function timelineMonthContext(rows,month,monthCounts,today){
+ const {previous,next}=timelineMonthNeighbours(month,monthCounts),summary=timelineListedSummary(rows,state.saved,today);
+ const move=(key,label,icon)=>`<button type="button" class="ghost icon-btn" data-month-jump="${esc(key)}" aria-label="${key?esc(label+' '+timelineMonthLabel(key)):label}" ${key?'':'disabled'}>${uiIcon(icon,19)}</button>`;
+ return `<section class="timeline-month-context" aria-label="Selected month">
+ <div class="month-context-heading"><div><h3 id="timelineMonthTitle" tabindex="-1">${esc(timelineMonthLabel(month))}</h3><small>${summary.count} ${summary.count===1?'event':'events'} · ${summary.open} open · ${summary.saved} saved</small></div><div class="month-context-navigation">${move(previous,'Previous listed month','left')}${move(next,'Next listed month','right')}</div></div>
+ ${summary.nextDeadline?`<div class="month-context-deadline">${uiIcon('clock',16)}<span>Next published entry deadline <strong>${esc(fmt(summary.nextDeadline))}</strong></span></div>`:''}
+ <button type="button" class="ghost month-return" id="returnToSeason">${uiIcon('season',16)} Season overview</button></section>`;
+}
+function openTimelineSeason(restoreMonth=''){
+ // Clear only the month scope. Keep period, search, filters, saved events and date range.
+ state.eventLayout='season';state.eventMonth='';state.timelineDay='';saveTimelinePreferences();render();
+ const target=timelineDateIsValid(restoreMonth+'-01')?$('[data-season-month="'+restoreMonth+'"]'):null;
+ (target||$('#timelineLayout'))?.focus();
+}
+function openTimelineMonth(month){
+ if(!timelineDateIsValid(month+'-01'))return;
+ state.eventMonth=month;state.eventLayout='list';state.timelineDay='';saveTimelinePreferences();render();
+ ($('#timelineMonthTitle')||$('#timelineMonth'))?.focus();
+}
+function timelineSeasonView(rows,today){
+ const years=timelineSeasonGroups(rows,state.saved,today,['past','results'].includes(state.eventPeriod));
+ if(!years.length)return '<div class="panel"><h3>No matching events</h3><button class="button" id="reset">Reset filters</button></div>';
+ const shortMonth=new Intl.DateTimeFormat('en-GB',{month:'short',timeZone:'UTC'});
+ const totals=months=>months.reduce((sum,m)=>({count:sum.count+m.count,open:sum.open+m.open,saved:sum.saved+m.saved}),{count:0,open:0,saved:0});
+ return `<div class="season-overview"><p class="muted">Tap a month to see its competitions. Events are counted by start date.</p>${years.map(([year,months])=>{const total=totals(months);return `<section class="season-year" aria-label="${year} season"><div class="season-year-header"><h3>${year}</h3><div class="season-year-stats" aria-label="${total.count} listed events, ${total.open} open registrations, ${total.saved} saved"><span>${total.count} listed</span><span>${uiIcon('clock',14)} ${total.open} open</span><span>${uiIcon('star',14)} ${total.saved} saved</span></div></div><div class="season-grid">${months.map(m=>{
+ const label=shortMonth.format(new Date(m.month+'-01T12:00:00Z')),details=[m.open?m.open+' open':'',m.saved?m.saved+' saved':''].filter(Boolean).join(' · ');
+ return m.count?`<button type="button" class="season-month" data-season-month="${m.month}" aria-label="${esc(timelineMonthLabel(m.month))}, ${m.count} ${m.count===1?'event':'events'}${details?', '+esc(details):''}" ${m.month===today.slice(0,7)?'aria-current="date"':''}><span>${esc(label)}</span><strong>${m.count}</strong><small>${esc(details|| (m.count===1?'event':'events'))}</small></button>`:`<div class="season-month season-empty" ${m.month===today.slice(0,7)?'aria-current="date"':''} aria-label="${esc(timelineMonthLabel(m.month))}, no matching events"><span>${esc(label)}</span><strong>—</strong><small>No matches</small></div>`;
+ }).join('')}</div></section>`}).join('')}</div>`;
+}
+function timelineVisibleCards(offsets,scrollLeft,clientWidth){
+ if(!offsets.length)return {first:0,last:0};
+ const end=scrollLeft+clientWidth,visible=[];
+ // Count cards whose centre is in the viewport, not a sliver peeking in.
+ offsets.forEach((card,index)=>{const centre=(card.left+card.right)/2;if(centre>=scrollLeft&&centre<=end)visible.push(index+1)});
+ if(visible.length)return {first:visible[0],last:visible[visible.length-1]};
+ const index=offsets.findIndex(card=>card.right>scrollLeft&&card.left<end);
+ const nearest=index<0?offsets.length:index+1;
+ return {first:nearest,last:nearest};
 }
 function timelineQuickRange(days,today=ukTimelineDay()){
  const end=new Date(today+'T12:00:00Z');end.setUTCDate(end.getUTCDate()+days-1);
@@ -485,7 +569,7 @@ function sharedTimelineState(value){
  return {...timelinePreferences(value),
   query:typeof value.query==='string'?value.query.slice(0,120):'',
   eventPeriod:['upcoming','past','all','open','results'].includes(value.eventPeriod)?value.eventPeriod:'upcoming',
-  eventMonth:/^\d{4}-(0[1-9]|1[0-2])$/.test(value.eventMonth||'')?value.eventMonth:'',
+  eventMonth:value.eventLayout!=='season'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(value.eventMonth||'')?value.eventMonth:'',
   eventFrom:date('eventFrom'),eventTo:date('eventTo')};
 }
 function readSharedTimeline(hash){
@@ -528,13 +612,55 @@ function timelineChangesPanel(){
 function timelineReminderRows(rows,today){
  return rows.filter(e=>timelineDateIsValid(e.closing||'')&&registrationOpen(e,today));
 }
+// Quick destinations always use the full catalogue; clearing scope leaves the chosen display intact.
+function timelineScopeDefaults(){
+ return {query:'',filter:'All',sourceFilter:'All sources',seriesFilter:'All organisers',kindFilter:'All activities',countryFilter:'',eventMonth:'',eventFrom:'',eventTo:'',timelineDay:''};
+}
+function timelineScopeCount(filters){
+ const defaults=timelineScopeDefaults();
+ return ['query','filter','sourceFilter','seriesFilter','kindFilter','countryFilter','eventMonth'].filter(key=>String(filters[key]??defaults[key]).trim()!==defaults[key]).length+Number(!!(filters.eventFrom||filters.eventTo));
+}
+function timelineQuickView(destination){
+ if(!['planner','deadlines'].includes(destination))return null;
+ return {...timelineScopeDefaults(),eventPeriod:destination==='planner'?'saved':'upcoming',eventLayout:destination==='planner'?'cards':'deadlines'};
+}
+function timelinePlanningSummary(rows,saved,plans,today){
+ const upcoming=timelinePlannerRows(rows,saved,plans,today);
+ const due=timelinePlannerDeadlines(upcoming,plans,today).filter(e=>e.closing<=timelineQuickRange(7,today).eventTo);
+ const open=timelineSelection(rows,timelineQuickView('deadlines'),today).list;
+ return {savedUpcoming:upcoming.length,dueSoon:due.length,openCount:open.length,nextDeadline:open[0]?.closing||''};
+}
+function timelinePlanningShortcuts(today){
+ const summary=timelinePlanningSummary(events,state.saved,state.timelinePlans,today);
+ const savedLabel=summary.savedUpcoming?summary.savedUpcoming+' upcoming saved'+(summary.dueSoon?' · '+summary.dueSoon+' due in 7 days':''):'No upcoming saved events';
+ const deadlineLabel=summary.openCount?summary.openCount+' open · Next '+fmt(summary.nextDeadline):'No published open deadlines';
+ const shortcut=(key,icon,label,detail,urgent=false)=>`<button type="button" class="planning-shortcut ${urgent?'planning-urgent':''}" data-planning-destination="${key}"><span class="planning-icon">${uiIcon(icon,21)}</span><span class="planning-shortcut-copy"><strong>${esc(label)}</strong><small>${esc(detail)}</small></span>${uiIcon('chevron',17)}</button>`;
+ return `<div class="planning-shortcuts" role="group" aria-label="Quick competition planning">${shortcut('planner','star','My entry plan',savedLabel,summary.dueSoon>0)}${shortcut('deadlines','clock','Entry deadlines',deadlineLabel)}</div>`;
+}
+function openPlanningDestination(destination){
+ const next=timelineQuickView(destination);if(!next)return;
+ Object.assign(state,next);clearEventDetails();state.tab='events';
+ if(destination==='planner'){
+  state.entryPlannerOpen=true;state.timelinePlanFilter='';state.timelinePlanQuery='';state.timelinePlanReview='';
+ }
+ saveTimelinePreferences();render();
+ if(destination==='planner')$('#timelineEntryPlanner summary')?.focus();
+ else $('#timelineLayout')?.focus();
+}
+function clearTimelineScope(){
+ Object.assign(state,timelineScopeDefaults());saveTimelinePreferences();render();
+ ($('#timelineMonth')||$('#timelineLayout'))?.focus({preventScroll:true});
+}
 function timelineResults(){
- const today=ukTimelineDay(),{months,month:shownMonth,invalidRange,list}=timelineSelection(events,state,today);
+ const today=ukTimelineDay(),{months,month:shownMonth,invalidRange,list,monthCounts}=timelineSelection(events,state,today);
  const key=JSON.stringify([state.eventPeriod,shownMonth,state.eventFrom,state.eventTo,state.query,state.filter,state.sourceFilter,state.seriesFilter,state.kindFilter,state.countryFilter]);
- const hasDates=!!(state.eventFrom||state.eventTo);
- const navigation=state.eventLayout==='cards'&&list.length>1?`<div class="timeline-navigation"><span class="swipe-label">${uiIcon('right',17)} Swipe to explore</span><div class="timeline-arrows"><button class="ghost icon-btn" type="button" id="timelinePrevious" aria-label="Previous event">${uiIcon('left')}</button><button class="ghost icon-btn" type="button" id="timelineNext" aria-label="Next event">${uiIcon('right')}</button></div></div>`:'';
+ const hasDates=!!(state.eventFrom||state.eventTo),scopeCount=timelineScopeCount(state);
+ const monthContext=shownMonth&&state.eventLayout!=='calendar'&&state.eventLayout!=='season'?timelineMonthContext(list,shownMonth,monthCounts,today):'';
+ const seasonShortcut=state.eventLayout!=='season'&&!monthContext?`<button type="button" class="ghost season-shortcut" id="openSeasonOverview">${uiIcon('season',18)}<span>Season</span></button>`:'';
+ const monthControl=state.eventLayout==='season'?'':`<label>Month<select id="timelineMonth" class="search"><option value="">${state.eventLayout==='calendar'?'Automatic month':'All months'}</option>${months.map(m=>`<option value="${m}" ${m===state.eventMonth?'selected':''}>${esc(timelineMonthLabel(m))} · ${monthCounts.get(m)||0}</option>`).join('')}</select></label>`;
+ const navigation=state.eventLayout==='cards'&&list.length>1?`<div class="timeline-navigation"><span class="swipe-label">${uiIcon('right',17)} <span>Swipe to explore <small id="timelineCardPosition">1 of ${list.length}</small></span></span><div class="timeline-arrows"><button class="ghost icon-btn" type="button" id="timelinePrevious" aria-label="Previous event">${uiIcon('left')}</button><button class="ghost icon-btn" type="button" id="timelineNext" aria-label="Next event">${uiIcon('right')}</button></div></div>`:'';
  const dateControls=`<div class="timeline-shortcuts" role="group" aria-label="Quick date ranges">
- <button type="button" class="ghost" data-timeline-days="7">Next 7 days</button><button type="button" class="ghost" data-timeline-days="30">Next 30 days</button>
+ <button type="button" class="ghost" data-timeline-days="7">Next 7 days</button><button type="button" class="ghost" data-timeline-days="30">Next 30 days</button><button type="button" class="ghost" data-timeline-days="90">Next 90 days</button>
  <button type="button" class="ghost" id="clearTimelineDates">Clear dates</button>
  </div><div class="timeline-tools"><label>From date<input id="timelineFrom" class="search" type="date" value="${esc(state.eventFrom)}"></label>
  <label>To date<input id="timelineTo" class="search" type="date" value="${esc(state.eventTo)}"></label>
@@ -545,19 +671,23 @@ function timelineResults(){
  </div>`;
  return `<section class="section competition-calendar" id="timelineResults"><div class="section-head timeline-heading"><div><h2>Competition calendar</h2><small>${list.length} matching events · ${esc(state.eventRefresh||'Published calendar')}</small></div><button class="ghost icon-btn" id="refreshEvents" aria-label="Check for event updates" title="Check for event updates">${uiIcon('refresh',20)}</button></div>
  <div class="event-period" role="group" aria-label="Event period">${[['upcoming','Upcoming'],['open','Registration open'],['past','Past'],['results','Results'],['saved','Saved'],['all','All']].map(([key,label])=>`<button data-event-period="${key}" class="chip ${state.eventPeriod===key?'active':''}" aria-pressed="${state.eventPeriod===key}">${label}</button>`).join('')}</div>
- <div class="timeline-quick-controls"><label>Month<select id="timelineMonth" class="search"><option value="">${state.eventLayout==='calendar'?'Automatic month':'All months'}</option>${months.map(m=>`<option value="${m}" ${m===state.eventMonth?'selected':''}>${esc(timelineMonthLabel(m))}</option>`).join('')}</select></label>
- <label>View<select id="timelineLayout" class="search"><option value="cards">Swipe cards</option><option value="list" ${state.eventLayout==='list'?'selected':''}>Compact list</option><option value="deadlines" ${state.eventLayout==='deadlines'?'selected':''}>Entry deadlines</option><option value="calendar" ${state.eventLayout==='calendar'?'selected':''}>Month calendar</option></select></label>
+ <div class="timeline-quick-controls ${state.eventLayout==='season'?'season-controls':seasonShortcut?'with-season-shortcut':''}">${monthControl}
+ <label>View<select id="timelineLayout" class="search"><option value="cards">Swipe cards</option><option value="list" ${state.eventLayout==='list'?'selected':''}>Compact list</option><option value="deadlines" ${state.eventLayout==='deadlines'?'selected':''}>Entry deadlines</option><option value="calendar" ${state.eventLayout==='calendar'?'selected':''}>Month calendar</option><option value="season" ${state.eventLayout==='season'?'selected':''}>Season overview</option></select></label>${seasonShortcut}
  </div>
+ ${scopeCount?`<div class="timeline-scope"><span>${scopeCount} active ${scopeCount===1?'filter':'filters'}</span><button type="button" class="ghost" id="clearTimelineScope">Clear filters</button></div>`:''}
+ ${timelinePlanningShortcuts(today)}
+ ${state.eventPeriod==='saved'?timelineEntryPlanPanel():''}
+ ${monthContext}
  ${navigation}
- ${invalidRange?'<p role="alert">Enter a valid date range. The to date must be on or after the from date.</p>':''}${state.eventLayout==='deadlines'?'<p class="muted">Shows open registrations with a published closing date, soonest deadline first. Date filters apply to event dates.</p>':''}${state.eventLayout==='calendar'?timelineCalendarView(list,shownMonth,{from:state.eventFrom,to:state.eventTo}):list.length?(state.eventLayout==='deadlines'?`<div class="timeline-list">${list.map(timelineDeadlineRow).join('')}</div>`:state.eventLayout==='list'?`<div class="timeline-list">${timelineMonthGroups(list).map(([month,rows])=>`<section class="timeline-month"><h3>${esc(timelineMonthLabel(month))} <small>${rows.length} ${rows.length===1?'event':'events'}</small></h3>${rows.map(timelineCompactRow).join('')}</section>`).join('')}</div>`:`<div class="carousel" id="timelineTrack" data-timeline-key="${esc(key)}" role="region" aria-label="Competition timeline" tabindex="0">${list.map(eventCard).join('')}</div>`):'<div class="panel"><h3>No matching events</h3><button class="button" id="reset">Reset filters</button></div>'}
+ ${invalidRange?'<p role="alert">Enter a valid date range. The to date must be on or after the from date.</p>':''}${state.eventLayout==='deadlines'?'<p class="muted">Shows open registrations with a published closing date, soonest deadline first. Date filters apply to event dates.</p>':''}${state.eventLayout==='season'?timelineSeasonView(list,today):state.eventLayout==='calendar'?timelineCalendarView(list,shownMonth,{from:state.eventFrom,to:state.eventTo}):list.length?(state.eventLayout==='deadlines'?`<div class="timeline-list">${list.map(timelineDeadlineRow).join('')}</div>`:state.eventLayout==='list'?`<div class="timeline-list">${timelineMonthGroups(list).map(([month,rows])=>`<section class="timeline-month">${monthContext?'':`<h3>${esc(timelineMonthLabel(month))} <small>${rows.length} ${rows.length===1?'event':'events'}</small></h3>`}${rows.map(timelineCompactRow).join('')}</section>`).join('')}</div>`:`<div class="carousel" id="timelineTrack" data-timeline-key="${esc(key)}" role="region" aria-label="Competition timeline" tabindex="0">${list.map(eventCard).join('')}</div>`):'<div class="panel"><h3>No matching events</h3><button class="button" id="reset">Reset filters</button></div>'}
  <div class="calendar-utilities">${disclosure('timeline-dates','Date range',dateControls,'calendar','',hasDates?'Active':'')}${disclosure('timeline-exports','Export, reminders & share',exportControls,'download')}</div>
- ${state.sourceFilter==='USA Combat Sports'?'<p class="muted">No dated USA Combat Sports event listings have been verified yet.</p>':''}${timelineChangesPanel()}${state.eventPeriod==='saved'?timelineEntryPlanPanel()+timelineComparePanel():''}${timelineConflictsPanel(today)}
+ ${state.sourceFilter==='USA Combat Sports'?'<p class="muted">No dated USA Combat Sports event listings have been verified yet.</p>':''}${timelineChangesPanel()}${state.eventPeriod==='saved'?timelineComparePanel():''}${timelineConflictsPanel(today)}
  </section>`;
 }
 
 
 const PROFILE_BACKUP_SCHEMA='fighteye-profile-v1';
-function profileSnapshot(){const profile={...persisted,groups:state.groups,competitionPlans:state.competitionPlans,customAthletes:state.customAthletes,selectedGroup:state.selectedGroup,saved:[...state.saved],budget:state.budget,attendance:state.attendance,adminEvents:state.adminEvents,parentAthlete:state.parentAthlete,analyticsAthlete:state.analyticsAthlete,analyticsGoal:state.analyticsGoal,weightRange:state.weightRange,weightUnit:state.weightUnit};return {schema:PROFILE_BACKUP_SCHEMA,createdAt:new Date().toISOString(),profile,weights:state.weightRecords}}
+function profileSnapshot(){const profile={...persisted,groups:state.groups,competitionPlans:state.competitionPlans,customAthletes:state.customAthletes,selectedGroup:state.selectedGroup,saved:[...state.saved],budget:state.budget,travelPlans:Object.fromEntries(state.travelPlans),attendance:state.attendance,adminEvents:state.adminEvents,parentAthlete:state.parentAthlete,analyticsAthlete:state.analyticsAthlete,analyticsGoal:state.analyticsGoal,weightRange:state.weightRange,weightUnit:state.weightUnit};return {schema:PROFILE_BACKUP_SCHEMA,createdAt:new Date().toISOString(),profile,weights:state.weightRecords}}
 function validateProfileSnapshot(snapshot){
  if(snapshot?.schema!==PROFILE_BACKUP_SCHEMA||!snapshot.profile||typeof snapshot.profile!=='object'||Array.isArray(snapshot.profile)||!snapshot.weights||typeof snapshot.weights!=='object'||Array.isArray(snapshot.weights))throw new Error('This is not a FightEye profile backup.');
  const {groups,customAthletes}=snapshot.profile;
@@ -576,7 +706,75 @@ function athleteProfileForm(a){return state.editAthlete===a.id?`<form class="clu
 function seasonSummary(a){const year=new Date().getFullYear(),rows=(a.annualResults||[]).filter(r=>Number(r.year)===year),sum=k=>rows.reduce((n,r)=>n+(Number(r[k])||0),0),weights=athleteWeights(a.id),first=weights[0],last=weights[weights.length-1];return `<div class="season-summary"><strong>${year} season</strong><span>${rows.length} organisations · 🥇 ${sum('gold')} · 🥈 ${sum('silver')} · 🥉 ${sum('bronze')}</span><small>${first&&last&&first!==last?`Weight: ${esc(weightText(first.kg))} → ${esc(weightText(last.kg))} (${esc(first.date)} to ${esc(last.date)})`:'Weight trend appears after two dates'}</small></div>`}
 function annualResults(a){const records=Array.isArray(a.annualResults)?a.annualResults:[];return `<section class="annual-results"><h4>Year record by organisation</h4>${seasonSummary(a)}${records.length?`<div class="annual-list">${[...records].sort((x,y)=>y.year-x.year||x.organisation.localeCompare(y.organisation)).map(r=>`<div class="annual-row"><div><strong>${esc(r.year)} • ${esc(r.organisation)}</strong><span>🥇 ${Number(r.gold)||0} · 🥈 ${Number(r.silver)||0} · 🥉 ${Number(r.bronze)||0}</span></div><button class="ghost" data-delete-result="${esc(a.id)}" data-year="${esc(r.year)}" data-organisation="${esc(r.organisation)}" aria-label="Remove ${esc(r.year)} ${esc(r.organisation)} record">Remove</button></div>`).join('')}</div>`:'<p class="muted">No annual results recorded yet.</p>'}<form class="annual-form" data-result-form="${esc(a.id)}"><label>Year<input class="budget" name="year" type="number" min="2000" max="2100" required value="${new Date().getFullYear()}"></label><label>Organisation<input class="budget" name="organisation" required maxlength="60" list="org-${esc(a.id)}" placeholder="e.g. WAKO"></label><datalist id="org-${esc(a.id)}">${['WAKO','WKU','ICO','ISKA','WKKC','WKC','GB Grand Slam','Other'].map(o=>`<option value="${esc(o)}">`).join('')}</datalist><label>Gold<input class="budget" name="gold" type="number" min="0" max="999" required value="0"></label><label>Silver<input class="budget" name="silver" type="number" min="0" max="999" required value="0"></label><label>Bronze<input class="budget" name="bronze" type="number" min="0" max="999" required value="0"></label><button class="ghost" type="submit">Save year record</button></form><small>Saving the same year and organisation updates its totals.</small></section>`}
 function passportView(){return `<section class="section"><div class="section-head"><div><h2>Athlete Passport</h2><small>Digital documents and competition readiness</small></div></div><div class="grid">${athletes.map(a=>`<article class="panel athlete">${athletePhoto(a)?`<img class="avatar athlete-photo" src="${esc(a.photo)}" alt="${esc(a.name)}">`:`<div class="avatar">${esc(a.flag||'🥋')}</div>`}<h3>${esc(a.name)}</h3><p>${esc(a.category||a.ranking||'Category to be confirmed')}</p><p class="muted">${state.groups.filter(g=>(g.memberIds||[]).includes(a.id)).map(g=>esc(g.name)).join(' • ')||'No club or team linked'}</p><div class="check-grid"><span>Licence <b>${esc(a.licence)}</b></span><span>Insurance <b>${esc(a.insurance)}</b></span><span>Weight <b>${esc(latestWeight(a))}</b></span><span>Passport <b>${esc(a.passport)}</b></span><span>Medical <b>${esc(a.medical)}</b></span><span>Record <b>${esc(a.record)}</b></span></div>${athleteAffiliations(a)}<button class="button injury-card-action" data-injury-athlete="${esc(a.id)}">🩹 Record injury</button>${state.clubForm==='injury'&&state.injuryAthleteId===a.id?injuryPanel(state.groups.find(g=>(g.memberIds||[]).includes(a.id))||state.groups[0],[a]):''}<button class="ghost" data-edit-athlete="${esc(a.id)}">Edit profile</button>${athleteProfileForm(a)}${disclosure("athlete-results:"+a.id,"Year record & medals",annualResults(a),"trophy","athlete-disclosure")}${disclosure("athlete-weight:"+a.id,"Weight & Apple Health",weightPanel(a),"heart","athlete-disclosure")}<button class="button" data-pass="${esc(a.id)}">Open QR pass</button></article>`).join('')}</div></section>`;}
-function travelView(){const total=Object.values(state.budget).reduce((a,b)=>a+Number(b),0);const e=events.find(x=>state.saved.has(x.id))||events[0];return `<section class="section"><div class="section-head"><div><h2>Travel & Budget Centre</h2><small>Itineraries, costs and packing</small></div></div><div class="grid"><div class="panel"><h3>${esc(e.flag)} ${esc(e.name)}</h3><p>${esc(e.travel)} • ${esc(e.hotel)}</p><p>${fmt(e.start)}–${fmt(e.end)}</p><button class="button" data-open="${esc(e.id)}">Open itinerary</button></div><div class="panel"><h3>Budget planner</h3>${Object.entries(state.budget).map(([k,v])=>`<label>${k[0].toUpperCase()+k.slice(1)} <input class="budget" data-budget="${k}" type="number" min="0" value="${v}"></label>`).join('')}<div class="budget-total">Estimated total <strong>£${total}</strong></div></div><div class="panel"><h3>Packing checklist</h3>${['Passport/licence','Uniform','Gloves and footpads','Water and food','Chargers','Medication'].map((x,i)=>`<label class="task"><input type="checkbox" ${i<2?'checked':''}> ${x}</label>`).join('')}</div></div></section>`;}
+// An explicit event choice wins; otherwise prefer the next saved upcoming event.
+function travelChoices(rows,today){
+ const valid=rows.filter(e=>timelineDateIsValid(e.start)&&timelineDateIsValid(e.end)&&e.end>=e.start);
+ return [...valid].sort((a,b)=>{
+  const aPast=a.end<today,bPast=b.end<today;
+  return aPast!==bPast?Number(aPast)-Number(bPast):(aPast?b.start.localeCompare(a.start):a.start.localeCompare(b.start))||a.name.localeCompare(b.name);
+ });
+}
+function travelSelection(rows,saved,id,today){
+ const choices=travelChoices(rows,today),upcoming=choices.filter(e=>e.end>=today);
+ return choices.find(e=>e.id===id)||upcoming.find(e=>saved.has(e.id))||upcoming[0]||choices[0]||null;
+}
+function eventDates(e){
+ if(!timelineDateIsValid(e.start)||!timelineDateIsValid(e.end)||e.end<e.start)return 'Dates TBC';
+ return fmt(e.start)+(e.end!==e.start?' – '+fmt(e.end):'');
+}
+function eventLocation(e){
+ const parts=[e.venue,e.city,e.country].filter(Boolean);
+ return [...new Set(parts)].join(' · ')||'Location TBC';
+}
+function travelAmount(value){
+ if(value===null||typeof value==='boolean'||typeof value==='object'||(typeof value==='string'&&!value.trim()))return null;
+ const n=Number(value);return Number.isFinite(n)&&n>=0&&n<=1000000?Math.round(n*100)/100:null;
+}
+function normaliseTravelBudget(value,template=TRAVEL_BUDGET_DEFAULTS){
+ return Object.fromEntries(Object.keys(TRAVEL_BUDGET_DEFAULTS).map(key=>[key,travelAmount(value?.[key])??travelAmount(template?.[key])??TRAVEL_BUDGET_DEFAULTS[key]]));
+}
+function readTravelPlans(value,template=TRAVEL_BUDGET_DEFAULTS){
+ if(!value||typeof value!=='object'||Array.isArray(value))return new Map();
+ return new Map(Object.entries(value).slice(0,1000).filter(([id,plan])=>id.length>0&&id.length<=160&&plan&&typeof plan==='object'&&!Array.isArray(plan)).map(([id,plan])=>[id,{budget:normaliseTravelBudget(plan.budget,template),packed:[...new Set(Array.isArray(plan.packed)?plan.packed.filter(key=>typeof key==='string'&&Object.hasOwn(TRAVEL_PACK_ITEMS,key)):[])]}]));
+}
+function travelPlanFor(id,plans=state.travelPlans,template=state.budget){
+ const plan=plans.get(id);return {budget:normaliseTravelBudget(plan?.budget,template),packed:[...(plan?.packed||[])]};
+}
+function travelBudgetTotal(budget){
+ return Math.round(Object.values(budget).reduce((total,n)=>total+n,0)*100)/100;
+}
+function travelMoney(amount){return new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(amount)}
+function updateTravelPlan(id,kind,key,value){
+ if(!events.some(e=>e.id===id&&eventDates(e)!=='Dates TBC'))return false;
+ const plan=travelPlanFor(id),before=state.travelPlans;
+ if(kind==='budget'&&Object.hasOwn(TRAVEL_BUDGET_DEFAULTS,key)){
+  const amount=travelAmount(value);if(amount===null)return false;plan.budget[key]=amount;
+ }else if(kind==='packing'&&Object.hasOwn(TRAVEL_PACK_ITEMS,key)&&typeof value==='boolean'){
+  const items=new Set(plan.packed);if(value)items.add(key);else items.delete(key);plan.packed=[...items];
+ }else return false;
+ if(!before.has(id)&&before.size>=1000)return false;
+ state.travelPlans=new Map(before).set(id,plan);
+ try{saveStore();return true}catch{state.travelPlans=before;return false}
+}
+function updateTravelTemplate(key,value){
+ if(!Object.hasOwn(TRAVEL_BUDGET_DEFAULTS,key))return false;
+ const amount=travelAmount(value);if(amount===null)return false;
+ const before=state.budget;state.budget={...before,[key]:amount};
+ try{saveStore();return true}catch{state.budget=before;return false}
+}
+function travelBudgetFields(budget,attribute){
+ return Object.entries(budget).map(([key,value])=>`<label class="travel-budget-field"><span>${esc(key[0].toUpperCase()+key.slice(1))}</span><span class="travel-currency"><span>£</span><input class="budget" ${attribute}="${esc(key)}" aria-label="${attribute==='data-budget'?'Default ':''}${esc(key)} budget in pounds" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" value="${esc(value)}"></span></label>`).join('');
+}
+function travelView(){
+ const today=ukTimelineDay();
+ const e=travelSelection(events,state.saved,state.travelEventId,today),choices=travelChoices(events,today),plan=travelPlanFor(e?.id||''),packed=plan.packed.length,packTotal=Object.keys(TRAVEL_PACK_ITEMS).length;
+ return `<section class="section travel-page"><div class="section-head"><div><h2 tabindex="-1" id="travelHeading">Travel & Budget Centre</h2><small>Itineraries, costs and packing</small></div></div>
+ <section class="panel travel-selection"><label for="travelEventSelect">Competition</label><select id="travelEventSelect" class="search" ${choices.length?'':'disabled'}>${choices.length?choices.map(x=>`<option value="${esc(x.id)}" ${x.id===e?.id?'selected':''}>${esc(x.name)} · ${esc(fmt(x.start))}${x.end<today?' (past)':''}${state.saved.has(x.id)?' • Saved':''}</option>`).join(''):'<option>No dated competitions</option>'}</select>
+ ${e?`<div class="travel-event-summary"><span class="travel-event-icon">${uiIcon('travel',25)}</span><div><h3>${esc(e.flag||'')} ${esc(e.name)}</h3><p>${esc(eventDates(e))} · ${esc(eventLocation(e))}</p></div></div><div class="travel-notes"><div><strong>Travel notes</strong><span>${esc(e.travel||'TBC')}</span></div><div><strong>Accommodation notes</strong><span>${esc(e.hotel||'TBC')}</span></div></div><small>Planning notes only; confirm travel and accommodation independently.</small><button class="ghost icon-action" type="button" data-open="${esc(e.id)}">${uiIcon('calendar',17)} Event details</button>`:'<p>No dated competitions available for travel planning.</p>'}</section>
+ ${e?`<div class="travel-planning-grid"><section class="panel travel-plan-card"><div class="travel-plan-card-heading"><span class="travel-plan-icon">${uiIcon('chart',21)}</span><div><h3>Budget planner</h3><small>${state.travelPlans.has(e.id)?'Saved for this competition':'Starts with your default budget'}</small></div></div><div class="travel-total"><small>Estimated total</small><strong>${esc(travelMoney(travelBudgetTotal(plan.budget)))}</strong></div><div class="travel-budget-grid">${travelBudgetFields(plan.budget,'data-travel-budget')}</div><small>Personal estimates, not confirmed prices.</small></section>
+ <section class="panel travel-plan-card"><div class="travel-plan-card-heading"><span class="travel-plan-icon">${uiIcon('shield',21)}</span><div><h3>Packing checklist</h3><small>${packed} of ${packTotal} packed · Saved per competition</small></div></div><progress class="packing-progress" value="${packed}" max="${packTotal}" aria-label="${packed} of ${packTotal} items packed"></progress><div class="packing-list">${Object.entries(TRAVEL_PACK_ITEMS).map(([key,label])=>`<label class="packing-item ${plan.packed.includes(key)?'packed':''}"><input type="checkbox" data-travel-pack="${key}" ${plan.packed.includes(key)?'checked':''}> <span>${esc(label)}</span></label>`).join('')}</div></section></div>`:''}
+ ${disclosure('travel-budget-template','Default budget for new competitions',`<p class="muted">Changes apply to competitions without a saved travel plan. Existing plans are unchanged.</p><div class="travel-budget-grid">${travelBudgetFields(state.budget,'data-budget')}</div>` ,'settings','travel-template')}</section>`;
+}
 function parseSportdataLink(value){
  try{
   const u=new URL(String(value||'').trim());
@@ -985,7 +1183,7 @@ function invalidEvents(){return events.filter(e=>!e.id||!e.name||!e.start||!e.en
 function sheet(){return `<aside class="sheet" id="sheet" aria-label="Details panel"></aside>`;}
 function toast(){return state.toast?`<div class="toast" role="status">${esc(state.toast)}</div>`:'';}
 function rememberDisclosures(){ $$('[data-disclosure-key]').forEach(detail=>{const key=detail.dataset.disclosureKey;if(detail.open)state.disclosures.add(key);else state.disclosures.delete(key)}) }
-function render(){rememberDisclosures();const views={events:eventsView,settings:settingsView,passport:passportView,travel:travelView,club:clubView,more:moreView,backend:backendView,integrations:integrationsView,analytics:analyticsView,production:productionView,sync:syncView,replay:replayView,rankings:rankingsView,parent:parentView,admin:adminView};const previousTrack=$('#timelineTrack'),timelinePosition=previousTrack?.scrollLeft||0,timelineKey=previousTrack?.dataset.timelineKey;if(state.tab==='club')loadRosterCache();app.innerHTML=header()+(state.installGuideVisible?installGuide():'')+(views[state.tab]||moreView)()+nav()+sheet()+toast();const track=$('#timelineTrack');if(track&&track.dataset.timelineKey===timelineKey)track.scrollLeft=timelinePosition;bind();renderCompetitionExtras();bindRosterWorkspace();bindEventSquad();bindEventOperations();renderCoachHandover();bindFightDayOrder();scheduleFightChecks();if(state.tab==='club')maybeDiscoverClub();}
+function render(){rememberDisclosures();const oldSheet=state.detailEventId?$('#sheet'):null,detailRestore=oldSheet?{scroll:oldSheet.scrollTop,focusId:document.activeElement?.id,disclosures:[...oldSheet.querySelectorAll('[data-event-detail-disclosure][open]')].map(d=>d.dataset.eventDetailDisclosure)}:{};const views={events:eventsView,settings:settingsView,passport:passportView,travel:travelView,club:clubView,more:moreView,backend:backendView,integrations:integrationsView,analytics:analyticsView,production:productionView,sync:syncView,replay:replayView,rankings:rankingsView,parent:parentView,admin:adminView};const previousTrack=$('#timelineTrack'),timelinePosition=previousTrack?.scrollLeft||0,timelineKey=previousTrack?.dataset.timelineKey;if(state.tab==='club')loadRosterCache();app.innerHTML=header()+(state.installGuideVisible?installGuide():'')+(views[state.tab]||moreView)()+nav()+sheet()+toast();const track=$('#timelineTrack');if(track&&track.dataset.timelineKey===timelineKey)track.scrollLeft=timelinePosition;bind();renderCompetitionExtras();bindRosterWorkspace();bindEventSquad();bindEventOperations();renderCoachHandover();bindFightDayOrder();scheduleFightChecks();if(state.detailEventId)renderEventSheet(false,detailRestore);if(state.tab==='club')maybeDiscoverClub();}
 function rosterEventIds(){return [...new Set(events.filter(e=>sportdataId(e)).sort((a,b)=>Math.abs(Date.parse(a.start)-Date.now())-Math.abs(Date.parse(b.start)-Date.now())).map(sportdataId))].slice(0,8)}
 function loadRosterCache(){const group=state.groups.find(g=>g.id===state.selectedGroup);if(!group||state.rosterGroup===group.id)return;const cached=state.rosterCache[group.id];state.rosterGroup=group.id;state.rosterCandidates=cached?.club===group.name&&Array.isArray(cached.candidates)?cached.candidates:[];state.rosterChecked=cached?.club===group.name?cached.checked||0:0;state.rosterTotal=cached?.club===group.name?cached.total||0:0;state.rosterError='';state.rosterLoading=false}
 function maybeDiscoverClub(){const group=state.groups.find(g=>g.id===state.selectedGroup),cached=group&&state.rosterCache[group.id];if(!group||state.rosterLoading||cached?.version===2&&cached.club===group.name&&Date.now()-Date.parse(cached.checkedAt)<86400000||Date.now()-(state.rosterAttempt[group.id]||0)<600000)return;runRosterDiscovery(group)}
@@ -1004,9 +1202,60 @@ function renderCompetitionExtras(){
  const report=document.querySelector('#downloadResultsReport');if(report)report.onclick=()=>download(`fighteye-${event.id}-results.txt`,fightResultsReport(event,group,summary));
 }
 function notify(text){state.toast=text;render();setTimeout(()=>{if(state.toast===text){state.toast='';render();}},1800);}
-function openEvent(id){const e=events.find(x=>x.id===id);if(!e)return;const s=$('#sheet'),link=timelineEventLinks(e);s.innerHTML=`<button class="close" id="close">Close</button><h2>${esc(e.flag)} ${esc(e.name)}</h2><button class="button" id="sheetCalendar">📅 Add to iPhone Calendar</button><p class="muted">Import the file in Calendar and select your iCloud calendar.</p><p>${esc(e.org)} • ${esc(e.city)} • ${esc(e.venue)}</p><div class="grid"><div class="panel"><h3>Registration</h3><p>${esc(statusFor(e))}${e.closing?' • closes '+fmt(e.closing):' • closing date TBC'}</p>${link}</div><div class="panel"><h3>Travel</h3><p>${esc(e.travel)}</p><p>${esc(e.hotel)}</p></div><div class="panel"><h3>Competition</h3><p>${fmt(e.start)}–${fmt(e.end)}</p><p>${esc(e.rule)}</p></div><div class="panel"><h3>Weekend prep</h3><p>${e.athletes} watched athletes • ${esc(e.weather)}</p></div></div>`;s.classList.add('show');$('#close').onclick=()=>s.classList.remove('show');$('#sheetCalendar').onclick=()=>addToCalendar(id);}
-function openPass(id){const a=athletes.find(x=>x.id===id);if(!a)return;const s=$('#sheet');s.innerHTML=`<button class="close" id="close">Close</button><div class="qr">▦</div><h2>${esc(a.name)}</h2><p>${esc(a.club)}</p><div class="panel"><p>${esc(a.ranking)}</p><p>Licence: ${esc(a.licence)}</p><p>Insurance: ${esc(a.insurance)}</p><p>Medical: ${esc(a.medical)}</p></div>`;s.classList.add('show');$('#close').onclick=()=>s.classList.remove('show');}
-function openReplay(id){const e=events.find(x=>x.id===id);if(!e)return;const s=$('#sheet');s.innerHTML=`<button class="close" id="close">Close</button><h2>🎬 ${esc(e.name)} Replay</h2><div class="replay-banner" style="--image:${esc(e.image)}"></div><div class="grid"><div class="panel"><h3>Journey</h3><p>${esc(e.travel)}</p><p>${fmt(e.start)}–${fmt(e.end)}</p></div><div class="panel"><h3>Team result</h3><p>3 medals • 7 wins • 4 personal bests</p></div><div class="panel"><h3>Media</h3><p>12 photos • 3 videos • 1 highlight reel</p></div></div>`;s.classList.add('show');$('#close').onclick=()=>s.classList.remove('show');}
+function eventDetailContent(e,saved,today=ukTimelineDay()){
+ const status=statusFor(e,today),deadline=timelineDateIsValid(e.closing||'')?fmt(e.closing):'TBC';
+ const source=timelineHttpsUrl(e.sourceUrl)||timelineHttpsUrl(e.registration);
+ const results=e.end<today?timelineHttpsUrl(e.resultsUrl):'';
+ const external=(url,label,primary=false)=>url?`<a class="${primary?'button':'ghost'} icon-action event-detail-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${uiIcon('link',18)} ${esc(label)} ${uiIcon('right',16)}</a>`:'';
+ const statusClass=status==='Registration Open'?'open':status==='Closing Soon'?'soon':status==='Registration Closed'?'closed':status==='Results Available'?'results':'';
+ const validDates=eventDates(e)!=='Dates TBC';
+ return `<div class="event-detail-header"><div><span class="event-detail-org">${esc(e.flag||'')} ${esc(e.series||e.org||'Competition')}</span><h2 id="eventDetailTitle">${esc(e.name)}</h2></div><button class="ghost icon-btn" type="button" id="close" aria-label="Close event details">✕</button></div>
+ <div class="event-detail-facts"><div>${uiIcon('calendar',21)}<span><small>Competition dates</small><strong>${esc(eventDates(e))}</strong></span></div><div>${uiIcon('pin',21)}<span><small>Location</small><strong>${esc(eventLocation(e))}</strong></span></div></div>
+ <section class="event-detail-registration" aria-label="Registration information"><div><span class="status ${statusClass}">${esc(status)}</span><small>Entry deadline: ${esc(deadline)}</small></div><div class="event-detail-links">${external(source,'Organiser listing',true)}${external(results,'Results')}${!source&&!results?'<p class="muted">No organiser link available.</p>':''}</div></section>
+ <div class="event-detail-actions" role="group" aria-label="Competition actions"><button type="button" class="ghost icon-action ${saved?'is-saved':''}" id="sheetSave" aria-pressed="${saved}">${uiIcon('star',20)} ${saved?'Saved':'Save event'}</button><button type="button" class="ghost icon-action" id="sheetCalendar" ${validDates?'':'disabled'}>${uiIcon('calendar',20)} Add to Calendar</button><button type="button" class="ghost icon-action" id="sheetTravel" ${validDates?'':'disabled'}>${uiIcon('travel',20)} Plan travel</button></div>
+ <details class="event-detail-section" data-event-detail-disclosure="travel"><summary>${uiIcon('travel',18)} Travel & accommodation ${uiIcon('chevron',16)}</summary><div><p>${esc(e.travel||'Travel TBC')} · ${esc(e.hotel||'Accommodation TBC')}</p><small>Planning notes, not live travel or hotel availability.</small></div></details>
+ <details class="event-detail-section" data-event-detail-disclosure="competition"><summary>${uiIcon('trophy',18)} Rules & weekend preparation ${uiIcon('chevron',16)}</summary><div><p>${esc(e.rule||'Rules TBC')}</p><p>${esc(e.athletes??0)} watched athletes · ${esc(e.weather||'Weather TBC')}</p><small>Confirm competition rules and current conditions with the organiser.</small></div></details>
+ <p class="event-detail-source">${e.source?'Source: '+esc(e.source):'Source not supplied'}${timelineDateIsValid(e.verifiedAt||'')?' · Checked '+esc(fmt(e.verifiedAt)):''}. Confirm dates and registration with the organiser.</p>`;
+}
+function clearEventDetails(){
+ state.detailEventId='';state.detailTrigger=null;
+}
+function closeEventDetails(){
+ const id=state.detailEventId,trigger=state.detailTrigger,s=$('#sheet');clearEventDetails();
+ if(s){s.classList.remove('show','event-detail-sheet');s.removeAttribute('role');s.removeAttribute('aria-labelledby');s.onkeydown=null}
+ if(trigger?.isConnected)trigger.focus({preventScroll:true});
+ else [...$$('[data-open]')].find(b=>b.dataset.open===id)?.focus({preventScroll:true});
+}
+function openTravelForEvent(id){
+ const e=events.find(x=>x.id===id);if(!e||eventDates(e)==='Dates TBC')return;
+ state.travelEventId=id;clearEventDetails();state.tab='travel';render();$('#travelHeading')?.focus();
+}
+function toggleSavedEvent(id){
+ if(!events.some(e=>e.id===id))return;
+ const before=new Set(state.saved),comparison=new Set(state.timelineComparisonIds);
+ if(state.saved.has(id)){state.saved.delete(id);state.timelineComparisonIds.delete(id)}else state.saved.add(id);
+ try{saveStore()}catch{state.saved=before;state.timelineComparisonIds=comparison;notify('Could not save your change on this device.');return}
+ render();
+}
+function renderEventSheet(focus=false,restore={}){
+ const e=events.find(x=>x.id===state.detailEventId),s=$('#sheet');
+ if(!e||!s){if(!e)clearEventDetails();return}
+ s.innerHTML=eventDetailContent(e,state.saved.has(e.id));s.classList.add('show','event-detail-sheet');s.setAttribute('role','dialog');s.setAttribute('aria-labelledby','eventDetailTitle');
+ s.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();closeEventDetails()}};
+ $('#close').onclick=closeEventDetails;
+ $('#sheetSave').onclick=()=>toggleSavedEvent(e.id);
+ $('#sheetCalendar').onclick=()=>addToCalendar(e.id);
+ $('#sheetTravel').onclick=()=>openTravelForEvent(e.id);
+ for(const detail of s.querySelectorAll('[data-event-detail-disclosure]'))detail.open=(restore.disclosures||[]).includes(detail.dataset.eventDetailDisclosure);
+ if(focus){s.scrollTop=0;$('#close').focus({preventScroll:true})}
+ else{if(restore.scroll!==undefined)s.scrollTop=restore.scroll;if(['close','sheetSave','sheetCalendar','sheetTravel'].includes(restore.focusId))$('#'+restore.focusId)?.focus({preventScroll:true})}
+}
+function openEvent(id){
+ if(!events.some(e=>e.id===id))return;
+ state.detailEventId=id;state.detailTrigger=document.activeElement;renderEventSheet(true);
+}
+function openPass(id){const a=athletes.find(x=>x.id===id);if(!a)return;closeEventDetails();const s=$('#sheet');s.innerHTML=`<button class="close" id="close">Close</button><div class="qr">▦</div><h2>${esc(a.name)}</h2><p>${esc(a.club)}</p><div class="panel"><p>${esc(a.ranking)}</p><p>Licence: ${esc(a.licence)}</p><p>Insurance: ${esc(a.insurance)}</p><p>Medical: ${esc(a.medical)}</p></div>`;s.classList.add('show');$('#close').onclick=()=>s.classList.remove('show');}
+function openReplay(id){const e=events.find(x=>x.id===id);if(!e)return;closeEventDetails();const s=$('#sheet');s.innerHTML=`<button class="close" id="close">Close</button><h2>🎬 ${esc(e.name)} Replay</h2><div class="replay-banner" style="--image:${esc(e.image)}"></div><div class="grid"><div class="panel"><h3>Journey</h3><p>${esc(e.travel)}</p><p>${fmt(e.start)}–${fmt(e.end)}</p></div><div class="panel"><h3>Team result</h3><p>3 medals • 7 wins • 4 personal bests</p></div><div class="panel"><h3>Media</h3><p>12 photos • 3 videos • 1 highlight reel</p></div></div>`;s.classList.add('show');$('#close').onclick=()=>s.classList.remove('show');}
 function icsEscape(value){return String(value??'').replace(/\\/g,'\\\\').replace(/\r\n|[\r\n]/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');}
 function eventCalendarText(rows,now=new Date()){
  const stamp=now.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
@@ -1061,15 +1310,17 @@ function download(name,text,type='text/plain'){const b=new Blob([text],{type}),u
 function resetTimelineFilters(){
  state.query='';state.filter='All';state.sourceFilter='All sources';state.seriesFilter='All organisers';state.kindFilter='All activities';state.countryFilter='';state.eventPeriod='upcoming';state.eventMonth='';state.eventFrom='';state.eventTo='';state.timelineDay='';saveTimelinePreferences();render();
 }
+let timelineResizeObserver=null;
 function bind(){
+ if(timelineResizeObserver){timelineResizeObserver.disconnect();timelineResizeObserver=null}
  $$('[data-disclosure-key]').forEach(detail=>detail.ontoggle=()=>{const key=detail.dataset.disclosureKey;if(detail.open)state.disclosures.add(key);else state.disclosures.delete(key)});
  const refreshRoster=$('#refreshRoster');if(refreshRoster)refreshRoster.onclick=()=>{const group=state.groups.find(g=>g.id===state.selectedGroup);if(group&&!state.rosterLoading)runRosterDiscovery(group)};
  $$('[data-add-roster-candidate]').forEach(button=>button.onclick=()=>{const group=state.groups.find(g=>g.id===state.selectedGroup);if(!group||group.id!==state.rosterGroup)return;const candidate=state.rosterCandidates[Number(button.dataset.addRosterCandidate)],name=candidate?.name;if(!name)return;let athlete=athletes.find(a=>a.name.trim().toLocaleLowerCase()===name.trim().toLocaleLowerCase());if(athlete&&(group.memberIds||[]).includes(athlete.id))return;if(!window.confirm(`Add ${name} to ${group.name}? Confirm they are a current member; an event result alone does not prove membership.`))return;if(!athlete){athlete={id:`athlete-${crypto.randomUUID()}`,name,club:group.kind==='club'?group.name:'Unassigned club',flag:'🥋',ranking:'Category to be confirmed',weight:'Not recorded',record:'Not recorded',medals:'Not recorded',next:'Not scheduled',licence:'Not recorded',insurance:'Not recorded',passport:'Not recorded',medical:'Not recorded',sourceUrl:candidate.sources[0]};athletes.push(athlete);state.customAthletes.push(athlete)}group.memberIds.push(athlete.id);saveStore();render()});
  const dismissInstall=$('#dismissInstallGuide');if(dismissInstall)dismissInstall.onclick=()=>{state.installGuideVisible=false;try{localStorage.setItem('fighteye-install-guide-seen','yes')}catch{}render();};
- $$('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render();});
+ $$('[data-tab]').forEach(b=>b.onclick=()=>{clearEventDetails();state.tab=b.dataset.tab;render();});
  $$('[data-open]').forEach(b=>b.onclick=e=>{e.stopPropagation();openEvent(b.dataset.open);});
  $$('[data-calendar]').forEach(b=>b.onclick=e=>{e.stopPropagation();addToCalendar(b.dataset.calendar);});
- $$('[data-save]').forEach(b=>b.onclick=e=>{e.stopPropagation();const id=b.dataset.save;if(state.saved.has(id)){state.saved.delete(id);state.timelineComparisonIds.delete(id)}else state.saved.add(id);saveStore();render();});
+ $$('[data-save]').forEach(b=>b.onclick=e=>{e.stopPropagation();toggleSavedEvent(b.dataset.save);});
  $$('[data-pass]').forEach(b=>b.onclick=()=>openPass(b.dataset.pass));
  $$('[data-replay]').forEach(b=>b.onclick=()=>openReplay(b.dataset.replay));
  $$('[data-report]').forEach(b=>b.onclick=()=>{const e=events.find(x=>x.id===b.dataset.report);download(`${e.id}-report.txt`,`${e.name}\n${fmt(e.start)}\nTeam medals: 3\nWins: 7\nHighlights: 4 personal bests`);});
@@ -1157,16 +1408,39 @@ function bind(){
   state.timelineDay=button.dataset.timelineDay;render();$('[data-timeline-day="'+state.timelineDay+'"]')?.focus({preventScroll:true});
  });
  const month=$('#timelineMonth');if(month)month.onchange=()=>{state.eventMonth=month.value;state.timelineDay='';render()};
- const layout=$('#timelineLayout');if(layout)layout.onchange=()=>{state.eventLayout=layout.value;saveTimelinePreferences();render()};
+ const layout=$('#timelineLayout');if(layout)layout.onchange=()=>{state.eventLayout=layout.value;if(layout.value==='season'){state.eventMonth='';state.timelineDay=''}saveTimelinePreferences();render();$('#timelineLayout')?.focus({preventScroll:true})};
+ $$('[data-season-month]').forEach(button=>button.onclick=()=>openTimelineMonth(button.dataset.seasonMonth));
+ const seasonShortcut=$('#openSeasonOverview');if(seasonShortcut)seasonShortcut.onclick=()=>openTimelineSeason();
+ const returnSeason=$('#returnToSeason');if(returnSeason)returnSeason.onclick=()=>openTimelineSeason(state.eventMonth);
+ $$('[data-month-jump]').forEach(button=>button.onclick=()=>{
+  const target=button.dataset.monthJump;if(!timelineDateIsValid(target+'-01'))return;
+  state.eventMonth=target;state.timelineDay='';render();$('#timelineMonthTitle')?.focus();
+ });
  const track=$('#timelineTrack'),previous=$('#timelinePrevious'),next=$('#timelineNext');
  if(track&&previous&&next){
-  const sync=()=>{previous.disabled=track.scrollLeft<=2;next.disabled=track.scrollLeft+track.clientWidth>=track.scrollWidth-2};
-  const step=direction=>{const cards=[...track.children];const width=cards[1]?.offsetLeft-cards[0]?.offsetLeft||track.clientWidth;const index=direction>0?Math.floor((track.scrollLeft+2)/width)+1:Math.ceil((track.scrollLeft-2)/width)-1;track.scrollTo({left:Math.max(0,index)*width,behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})};
-  previous.onclick=()=>step(-1);next.onclick=()=>step(1);track.onscroll=sync;sync();
+  const position=$('#timelineCardPosition');
+  const offsets=()=>{const origin=track.getBoundingClientRect().left;return [...track.children].map(card=>{const box=card.getBoundingClientRect();return {left:box.left-origin+track.scrollLeft,right:box.right-origin+track.scrollLeft}})};
+  const sync=()=>{previous.disabled=track.scrollLeft<=2;next.disabled=track.scrollLeft+track.clientWidth>=track.scrollWidth-2;
+   const cards=offsets(),{first,last}=timelineVisibleCards(cards,track.scrollLeft,track.clientWidth);
+   if(position)position.textContent=first===last?`${first} of ${cards.length}`:`${first}–${last} of ${cards.length}`;
+  };
+  const scroll=left=>track.scrollTo({left:Math.max(0,left),behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  const step=direction=>{const cards=offsets(),current=track.scrollLeft;
+   const target=direction>0?cards.find(card=>card.left>current+2):[...cards].reverse().find(card=>card.left<current-2);
+   scroll(target?.left??(direction>0?track.scrollWidth:0));
+  };
+  previous.onclick=()=>step(-1);next.onclick=()=>step(1);track.onscroll=sync;
+  track.onkeydown=event=>{if(event.target!==track)return;if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();if(event.key==='Home')scroll(0);else if(event.key==='End')scroll(track.scrollWidth);else step(event.key==='ArrowRight'?1:-1)}};
+  if(typeof ResizeObserver!=='undefined'){timelineResizeObserver=new ResizeObserver(sync);timelineResizeObserver.observe(track)}
+  sync();
  }
- const q=$('#search');if(q)q.oninput=e=>{state.query=e.target.value;clearTimeout(window.__q);window.__q=setTimeout(()=>{const results=$('#timelineResults');if(state.tab!=='events'||!results)return;rememberDisclosures();results.outerHTML=timelineResults();bind()},120)};
+ const q=$('#search'),clearEventSearch=$('#clearEventSearch');
+ if(q)q.oninput=e=>{state.query=e.target.value;if(clearEventSearch)clearEventSearch.hidden=!state.query;clearTimeout(window.__q);window.__q=setTimeout(()=>{const results=$('#timelineResults');if(state.tab!=='events'||!results)return;rememberDisclosures();results.outerHTML=timelineResults();bind()},120)};
+ if(clearEventSearch)clearEventSearch.onclick=()=>{clearTimeout(window.__q);state.query='';render();$('#search')?.focus({preventScroll:true})};
  const country=$('#countryFilter');if(country)country.onchange=()=>{state.countryFilter=country.value;state.eventMonth='';saveTimelinePreferences();render()};
  const clearTimeline=$('#clearTimelineFilters');if(clearTimeline)clearTimeline.onclick=resetTimelineFilters;
+ $$('[data-planning-destination]').forEach(button=>button.onclick=()=>openPlanningDestination(button.dataset.planningDestination));
+ const clearScope=$('#clearTimelineScope');if(clearScope)clearScope.onclick=clearTimelineScope;
  const f=$('#filter');if(f)f.onchange=e=>{state.filter=e.target.value;state.eventMonth='';saveTimelinePreferences();render()};
  const sf=$('#sourceFilter');if(sf)sf.onchange=e=>{state.sourceFilter=e.target.value;state.eventMonth='';saveTimelinePreferences();render()};
  const series=$('#seriesFilter');if(series)series.onchange=e=>{state.seriesFilter=e.target.value;state.eventMonth='';saveTimelinePreferences();render()};
@@ -1179,7 +1453,22 @@ function bind(){
  const refresh=$('#refreshEvents');if(refresh)refresh.onclick=()=>refreshPublishedEvents(true);
  const reset=$('#reset');if(reset)reset.onclick=resetTimelineFilters;
  $$('[data-event-period]').forEach(b=>b.onclick=()=>{state.eventPeriod=b.dataset.eventPeriod;state.eventMonth='';state.timelineDay='';render();});
- $$('[data-budget]').forEach(i=>i.onchange=e=>{state.budget[e.target.dataset.budget]=Number(e.target.value)||0;saveStore();render()});
+ const travelEventSelect=$('#travelEventSelect');if(travelEventSelect)travelEventSelect.onchange=()=>{if(events.some(e=>e.id===travelEventSelect.value)){state.travelEventId=travelEventSelect.value;render();$('#travelEventSelect')?.focus({preventScroll:true})}};
+ const activeTrip=()=>travelSelection(events,state.saved,state.travelEventId,ukTimelineDay());
+ $$('[data-travel-budget]').forEach(input=>input.onchange=()=>{
+  const id=activeTrip()?.id,key=input.dataset.travelBudget,ok=id&&updateTravelPlan(id,'budget',key,input.value);
+  if(!ok)notify('Enter a valid budget and check local storage.');else render();
+  $('[data-travel-budget="'+key+'"]')?.focus({preventScroll:true});
+ });
+ $$('[data-travel-pack]').forEach(input=>input.onchange=()=>{
+  const id=activeTrip()?.id,key=input.dataset.travelPack,ok=id&&updateTravelPlan(id,'packing',key,input.checked);
+  if(!ok)notify('Could not save this checklist on this device.');else render();
+  $('[data-travel-pack="'+key+'"]')?.focus({preventScroll:true});
+ });
+ $$('[data-budget]').forEach(input=>input.onchange=()=>{
+  const key=input.dataset.budget;if(!updateTravelTemplate(key,input.value))notify('Could not save the default budget.');else render();
+  $('[data-budget="'+key+'"]')?.focus({preventScroll:true});
+ });
  $$('[data-att]').forEach(i=>i.onchange=e=>{state.attendance[e.target.dataset.att]=e.target.checked;saveStore();});
  $$('[data-group]').forEach(b=>b.onclick=()=>{state.selectedGroup=b.dataset.group;state.rosterQuery='';state.rosterStatusFilter='all';state.rosterImportPreview=null;state.rosterImportText='';state.rosterImportError='';state.rosterImportOpen=false;state.squadQuery='';state.preparationOpen=false;state.coachBriefingOpen=false;state.fightDayDate='';state.fightDayArea='';state.fightDayAthlete='';state.clubForm='';state.editAthlete='';saveStore();render();});
  $$('[data-club-form]').forEach(b=>b.onclick=()=>{state.clubForm=state.clubForm===b.dataset.clubForm?'':b.dataset.clubForm;state.injuryAthleteId='';render();});

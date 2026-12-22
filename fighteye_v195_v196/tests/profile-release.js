@@ -8,9 +8,12 @@ const rows=JSON.parse(fs.readFileSync(path.join(__dirname,'../data/events-api.js
 const store=new Map();
 const localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
 const context={window:{FIGHTEYE_EVENTS:rows,FIGHTEYE_ATHLETES:[{id:'one',name:'Athlete One'}],addEventListener(){}},document:{getElementById:()=>({}),querySelector:()=>null,querySelectorAll:()=>[]},localStorage,navigator:{},crypto:webcrypto,TextEncoder,TextDecoder,URL,btoa,atob,Date,setTimeout,clearTimeout};
-vm.runInNewContext(app.replace('})();','globalThis.__release={profileSnapshot,encryptProfileSnapshot,decryptProfileSnapshot,detectEventChanges,eventBaseline,readEventBaseline,state};})();'),context);
+vm.runInNewContext(app.replace('})();','globalThis.__release={profileSnapshot,encryptProfileSnapshot,decryptProfileSnapshot,detectEventChanges,eventBaseline,readEventBaseline,updateTravelPlan,state};})();'),context);
 const api=context.__release;
 (async()=>{
+ const tripId=rows.find(e=>e.id==='wku-english-open-2027').id;
+ assert(api.updateTravelPlan(tripId,'budget','travel',125.5));
+ assert(api.updateTravelPlan(tripId,'packing','uniform',true));
  const snapshot=api.profileSnapshot();
  assert.strictEqual(snapshot.profile.groups[0].name,'Prestige Martial Arts');
  assert(!JSON.stringify(snapshot).includes('injur'),'injury records excluded');
@@ -18,6 +21,8 @@ const api=context.__release;
  assert(!cipher.includes('Athlete One'),'backup is encrypted');
  const restored=await api.decryptProfileSnapshot(cipher,'a long test passphrase');
  assert.strictEqual(restored.profile.groups[0].name,'Prestige Martial Arts');
+ assert.strictEqual(restored.profile.travelPlans[tripId].budget.travel,125.5);
+ assert.deepEqual(Array.from(restored.profile.travelPlans[tripId].packed),['uniform']);
  await assert.rejects(api.decryptProfileSnapshot(cipher,'wrong passphrase'));
  const changed=rows.map(e=>({...e}));changed[0].start='2027-01-01';
  assert(api.detectEventChanges(changed).some(x=>x.id===rows[0].id&&x.field==='start'));

@@ -497,3 +497,175 @@ select.search{color-scheme:dark}body.light select.search{color-scheme:light}
 }
 @media(max-width:350px){.brand small{display:none}.filter-grid{grid-template-columns:1fr}.event-body .meta{grid-template-columns:1fr 1fr}.event-body .meta div:last-child{grid-column:1/-1}.nav button>span{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.disclosure>summary>.ui-icon:last-child{transition:none}.carousel{scroll-behavior:auto}}
+
+/* v296 — action-focused planning shortcuts. */
+.planning-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0 12px}
+.planning-shortcut{display:flex;align-items:center;gap:10px;min-width:0;min-height:67px;padding:10px 12px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:15px;text-align:left;cursor:pointer}
+.planning-shortcut:hover{background:var(--surface-raised)}
+.planning-icon{display:grid;place-items:center;flex:0 0 39px;width:39px;height:39px;border-radius:11px;background:var(--active-bg);color:var(--blue)}
+.planning-shortcut:first-child .planning-icon{color:var(--gold)}
+.planning-shortcut-copy{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.planning-shortcut-copy strong{font-size:14px;color:var(--text);line-height:1.3}
+.planning-shortcut-copy small{font-size:11px;line-height:1.3;overflow-wrap:anywhere;color:var(--muted)}
+.planning-shortcut>.ui-icon{color:var(--muted)}
+.planning-urgent .planning-icon{color:#f2ca69;background:#724e26}
+.timeline-scope{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--muted);padding:2px 0}
+.timeline-scope>#clearTimelineScope{flex:0 0 auto;width:auto;min-height:44px;padding:8px 13px;font-size:12px}
+.timeline-entry-planner{scroll-margin-top:86px}
+.timeline-entry-planner>summary{min-height:44px;font-weight:700;cursor:pointer}
+@media(max-width:620px){
+ .planning-shortcuts{gap:7px;margin:9px 0 10px}
+ .planning-shortcut{min-height:74px;padding:9px 8px;gap:6px}
+ .planning-icon{flex-basis:30px;width:30px;height:32px;border-radius:9px}
+ .planning-icon>.ui-icon{width:17px;height:17px}
+ .planning-shortcut-copy strong{font-size:12px}
+ .planning-shortcut-copy small{font-size:10px}
+ .planning-shortcut>.ui-icon{display:none}
+}
+@media(max-width:350px){.planning-shortcut{min-height:80px;gap:5px;padding:8px 6px}.planning-icon{flex-basis:25px;width:25px;height:28px}}
+
+/* v297 — event action hub and event-specific travel planning. */
+.event-detail-sheet{padding:18px;max-width:680px;overscroll-behavior:contain}
+.event-detail-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.event-detail-header>div{flex:1;min-width:0}
+.event-detail-header h2{margin:4px 0 0;line-height:1.18;font-size:clamp(21px,4.5vw,29px);letter-spacing:-.035em;overflow-wrap:anywhere}
+.event-detail-org{color:var(--muted);font-size:13px;font-weight:650}
+.event-detail-sheet .close,.event-detail-sheet>#close{float:none}
+.event-detail-header>#close{flex:0 0 44px;width:44px;height:44px;color:var(--text);background:var(--surface-raised);font-size:20px}
+.event-detail-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.event-detail-facts>div{display:flex;align-items:flex-start;gap:8px;background:var(--surface-raised);border:1px solid var(--line);border-radius:13px;padding:11px;min-width:0}
+.event-detail-facts>div>.ui-icon{color:var(--blue);margin-top:3px}
+.event-detail-facts span{display:grid;gap:3px;min-width:0}
+.event-detail-facts small,.event-detail-registration small{color:var(--muted);font-size:11px}
+.event-detail-facts strong{font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.event-detail-registration{background:var(--surface-raised);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:11px}
+.event-detail-registration>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.event-detail-registration .status{max-width:100%;white-space:normal;font-size:11px}
+.event-detail-links{display:flex;flex-wrap:wrap;gap:8px}
+.event-detail-links>a{flex:1 1 auto;min-height:44px;text-align:center;text-decoration:none;padding:10px 12px}
+.event-detail-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.event-detail-actions button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:66px;font-size:12px;padding:8px 5px;min-width:0;white-space:normal}
+.event-detail-actions button>.ui-icon{color:var(--blue)}.event-detail-actions button.is-saved>.ui-icon{color:var(--gold);fill:currentColor}
+.event-detail-section{border:1px solid var(--line);border-radius:12px;background:var(--surface-raised);margin-top:8px}
+.event-detail-section>summary{display:flex;align-items:center;gap:8px;padding:11px;min-height:44px;list-style:none;cursor:pointer;font-size:13px;font-weight:650}
+.event-detail-section>summary::-webkit-details-marker{display:none}
+.event-detail-section>summary>.ui-icon:first-child{color:var(--blue)}
+.event-detail-section>summary>.ui-icon:last-child{margin-left:auto;color:var(--muted)}
+.event-detail-section[open]>summary>.ui-icon:last-child{transform:rotate(90deg)}
+.event-detail-section>div{padding:0 12px 12px}
+.event-detail-section p{margin:3px 0 8px;font-size:13px}
+.event-detail-section small,.event-detail-source{font-size:11px;color:var(--muted);line-height:1.45}
+.event-detail-source{margin:12px 0 0}
+.travel-selection{display:grid;gap:10px;margin-bottom:15px}
+.travel-selection>label{font-size:13px;font-weight:650;color:var(--muted)}
+.travel-selection>select{width:100%;min-width:0;font-size:16px;min-height:44px}
+.travel-event-summary{display:flex;align-items:center;gap:12px;padding:10px 0;min-width:0}
+.travel-event-icon{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;color:var(--blue);background:var(--active-bg);border-radius:12px}
+.travel-event-summary>div{min-width:0}
+.travel-event-summary h3{font-size:18px;margin:0 0 4px;overflow-wrap:anywhere}
+.travel-event-summary p{font-size:13px;margin:0;color:var(--muted);overflow-wrap:anywhere}
+.travel-notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.travel-notes>div{display:grid;gap:5px;padding:11px;border:1px solid var(--line);background:var(--surface-raised);border-radius:12px;min-width:0}
+.travel-notes strong{font-size:12px;color:var(--muted)}.travel-notes span{font-size:14px;overflow-wrap:anywhere}
+.travel-selection>button{min-height:44px}
+@media(max-width:620px){
+ .event-detail-sheet{inset:auto 8px calc(78px + env(safe-area-inset-bottom)) 8px;padding:13px;max-height:calc(100dvh - 96px);border-radius:19px}
+ .event-detail-facts{gap:7px}.event-detail-facts>div{padding:9px 7px;gap:5px}
+ .event-detail-facts>div>.ui-icon{width:17px;height:17px}
+ .event-detail-facts strong{font-size:12px}
+ .event-detail-registration{padding:10px}
+ .event-detail-actions{gap:6px}.event-detail-actions button{min-height:64px;font-size:11px}
+}
+@media(max-width:350px){.event-detail-facts,.travel-notes{grid-template-columns:1fr}.event-detail-actions button{font-size:10px}}
+
+/* v298 — individually saved trip budgets and packing progress. */
+.travel-planning-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;margin-bottom:14px}
+.travel-plan-card{min-width:0;display:grid;gap:12px}
+.travel-plan-card-heading{display:flex;align-items:center;gap:10px}
+.travel-plan-card-heading h3{font-size:18px;margin:0 0 3px;letter-spacing:-.02em}
+.travel-plan-card-heading small{font-size:12px}
+.travel-plan-icon{display:grid;place-items:center;flex:0 0 40px;height:40px;border-radius:11px;background:var(--active-bg);color:var(--blue)}
+.travel-total{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:13px;background:var(--surface-raised)}
+.travel-total strong{font-size:25px;letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:var(--text)}
+.travel-total small{font-size:12px;color:var(--muted)}
+.travel-budget-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.travel-budget-field{display:grid;gap:5px;min-width:0;font-size:13px;color:var(--muted)}
+.travel-currency{display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:12px;background:var(--input-bg);padding:0 10px;min-height:44px;min-width:0}
+.travel-currency>span{color:var(--muted)}
+.travel-currency input.budget{border:0;margin:0;padding:10px 0;background:transparent;color:var(--text);width:100%;min-width:0;font-size:16px;box-shadow:none}
+.light .travel-currency input.budget{background:transparent;color:var(--text)}
+.packing-progress{width:100%;height:9px;accent-color:var(--blue);border-radius:9px;overflow:hidden;background:var(--line);border:0}
+.packing-progress::-webkit-progress-bar{background:var(--line);border-radius:9px}
+.packing-progress::-webkit-progress-value{background:var(--blue);border-radius:9px}
+.packing-list{display:grid;border:1px solid var(--line);border-radius:13px;overflow:hidden}
+.packing-item{display:flex;align-items:center;gap:11px;min-height:44px;padding:9px 11px;border-bottom:1px solid var(--line);cursor:pointer;color:var(--text)}
+.packing-item:last-child{border:0}
+.packing-item input{width:19px;height:19px;margin:0;flex:0 0 19px;accent-color:var(--blue)}
+.packing-item.packed>span{color:var(--muted);text-decoration:line-through}
+.travel-template{margin:12px 0}
+.travel-template p{font-size:13px;line-height:1.5;margin:0 0 12px}
+@media(max-width:650px){.travel-planning-grid{grid-template-columns:1fr;gap:10px}.travel-plan-card{padding:14px}.travel-total strong{font-size:24px}}
+
+/* v299 — a compact season overview and useful swipe position. */
+.season-overview{display:grid;gap:14px;margin:10px 0}
+.season-overview>p{margin:0;font-size:13px}
+.season-year{padding:15px;border:1px solid var(--line);border-radius:18px;background:var(--surface);min-width:0}
+.season-year h3{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 12px;font-size:21px}
+.season-year h3 small{font-size:13px;font-weight:500}
+.season-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.season-month{display:grid;align-content:start;gap:4px;text-align:left;min-width:0;min-height:98px;padding:11px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised);color:var(--text);font:inherit}
+button.season-month{cursor:pointer;background:var(--active-bg);border-color:var(--line)}
+button.season-month:hover{border-color:var(--blue)}
+.season-month[aria-current=date]{border-color:var(--blue)}
+.season-month>span{font-weight:650;font-size:13px}
+.season-month>strong{font-size:27px;line-height:1.08;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.season-month>small{font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+.season-empty{background:transparent;color:var(--muted)}
+.season-empty>strong{font-size:20px}
+.swipe-label>span{display:grid;gap:3px}
+#timelineCardPosition{font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+#timelineTrack:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:650px){.season-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.season-year{padding:12px}.season-month{min-height:92px;padding:10px}}
+
+/* v300 — quicker season access, focused month drill-down and compact entry details. */
+.search-with-icon .search{padding-right:48px}
+.search-clear{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:12px;background:transparent;color:var(--muted);cursor:pointer}
+.search-clear:hover{background:var(--active-bg);color:var(--text)}
+.search-clear[hidden]{display:none}
+.timeline-quick-controls.with-season-shortcut{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end}
+.timeline-quick-controls.season-controls{grid-template-columns:minmax(0,1fr)}
+.season-controls label{max-width:355px}
+.season-shortcut{display:flex;align-items:center;justify-content:center;gap:5px;width:auto;min-height:43px;color:var(--blue);font-size:13px;padding:10px 12px;white-space:nowrap}
+.timeline-month-context{display:grid;gap:9px;padding:13px;margin:10px 0 13px;border:1px solid var(--line);border-radius:16px;background:var(--surface);min-width:0}
+.month-context-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.month-context-heading>div:first-child{min-width:0}
+.month-context-heading h3{font-size:20px;letter-spacing:-.035em;margin:0 0 4px}
+.month-context-navigation{display:flex;gap:6px;flex:0 0 auto}
+.month-context-navigation .icon-btn{min-width:44px;min-height:44px;display:grid;place-items:center;padding:9px}
+.month-context-navigation button:disabled{opacity:.38}
+.month-context-deadline{display:flex;gap:7px;align-items:center;font-size:13px;color:var(--muted)}
+.month-context-deadline svg{flex:0 0 auto;color:var(--blue)}
+.month-context-deadline strong{color:var(--text);font-weight:650}
+.month-return{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-height:44px;color:var(--blue)}
+.season-year-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.season-year .season-year-header h3{margin:0;font-size:24px}
+.season-year-stats{display:flex;gap:7px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.season-year-stats span{display:inline-flex;align-items:center;gap:4px;padding:6px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface-raised)}
+.season-year-stats svg{color:var(--blue)}
+.timeline-row-copy h3{font-size:16px;line-height:1.3}
+.compact-flag{font-size:17px}
+.timeline-row .compact-entry{display:flex;align-items:center;gap:5px;width:fit-content;font-size:11px;padding:5px 7px;margin-top:6px;background:var(--surface-raised);border:1px solid var(--line);border-radius:8px}
+.timeline-row .compact-entry.entry-soon{border-color:var(--amber);color:var(--text)}
+.timeline-row .compact-entry.entry-open{color:var(--blue)}
+.timeline-row .compact-entry .ui-icon{flex:0 0 auto}
+.timeline-row-actions .icon-action.is-saved{color:var(--blue)}
+@media(max-width:480px){
+ .timeline-quick-controls.with-season-shortcut{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:5px}
+ .timeline-quick-controls.with-season-shortcut select{padding:8px 5px}
+ .season-shortcut{padding:9px 8px;gap:4px;font-size:11px}
+ .season-shortcut .ui-icon{width:15px;height:15px}
+ .season-year-stats{gap:4px;font-size:11px}.season-year-stats span{padding:5px 6px}
+ .month-context-heading h3{font-size:18px}
+}
+
+#timelineMonthTitle,.season-month{scroll-margin-top:100px}
