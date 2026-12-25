@@ -17,7 +17,7 @@ assert.strictEqual(events.find(e=>e.id==='kbgb-tatami-squad-nov-2026').access,'E
 assert.strictEqual(events.find(e=>e.id==='bristol-open-2026').start,'2026-10-23','Bristol Open uses published date');
 const store=new Map();
 const context={window:{FIGHTEYE_EVENTS:events,FIGHTEYE_ATHLETES:[{id:'test-athlete',name:'Test Athlete',ranking:'Cadet',weight:'42 kg'}],addEventListener:()=>{},webkit:{messageHandlers:{fighteyeHealth:{postMessage:()=>{}}}}},document:{getElementById:()=>({}),querySelector:()=>null,querySelectorAll:()=>[]},localStorage:{getItem:key=>store.get(key)||null,setItem:(key,value)=>store.set(key,value)},URLSearchParams,navigator:{userAgent:'Mozilla/5.0 (iPhone) AppleWebKit Safari',standalone:false},URL,setTimeout:()=>1,clearTimeout:()=>{}};
-vm.runInNewContext(app.replace('})();','globalThis.__events={timelineMonthNeighbours,timelineListedSummary,timelineMonthContext,timelineCompactEntry,openTimelineSeason,openTimelineMonth,timelineSeasonGroups,timelineSeasonView,timelineVisibleCards,timelineSearchWords,statusFor,eventsView,travelAmount,normaliseTravelBudget,travelPlanFor,readTravelPlans,travelBudgetTotal,updateTravelPlan,updateTravelTemplate,profileSnapshot,eventDates,eventLocation,eventDetailContent,travelChoices,travelSelection,travelView,openTravelForEvent,toggleSavedEvent,timelineScopeDefaults,timelineScopeCount,timelineQuickView,timelinePlanningSummary,openPlanningDestination,clearTimelineScope,timelineCalendarDays,adjacentTimelineMonth,timelineDayAgenda,readTimelinePlans,timelinePlannerRows,timelinePlannerDeadlines,timelinePlannerClashes,timelinePlannerShown,timelinePlannerReview,timelinePlannerReport,bind,timelineEventLinks,timelineComparison,timelineChangeGroups,eventDeadlineCalendarText,timelineQuickRange,savedTimelineConflicts,shareTimelineUrl,readSharedTimeline,timelineMatches,timelineSelection,eventCalendarText,timelineMonthGroups,timelineEntryLabel,ukTimelineDay,timelinePreferences,readTimelinePreferences,saveTimelinePreferences,settingsView,clubView,passportView,nav,moreView,header,registrationOpen,calendarText,installGuide,sportdataId,parseSportdataLink,buildSportdataEvent,competitionSchedule,filterFightDayBouts,fightResultsSummary,fightResultsReport,priorityFightBouts,fightDayBriefing,saveStore,events,shiftBoutTime,markBoutChecked,fightDayGroup,boutCheckText,clubWebsite,parseHealthWeightXML,receiveHealthResult,validateWeightBackup,visibleWeights,weightText,state};})();'),context);
+vm.runInNewContext(app.replace('})();','globalThis.__events={athleteMatches,athleteCard,athletePortrait,bindAthleteDirectory,eventCard,timelineMonthNeighbours,timelineListedSummary,timelineMonthContext,timelineCompactEntry,openTimelineSeason,openTimelineMonth,timelineSeasonGroups,timelineSeasonView,timelineVisibleCards,timelineSearchWords,statusFor,eventsView,travelAmount,normaliseTravelBudget,travelPlanFor,readTravelPlans,travelBudgetTotal,updateTravelPlan,updateTravelTemplate,profileSnapshot,eventDates,eventLocation,eventDetailContent,travelChoices,travelSelection,travelView,openTravelForEvent,toggleSavedEvent,timelineScopeDefaults,timelineScopeCount,timelineQuickView,timelinePlanningSummary,openPlanningDestination,clearTimelineScope,timelineCalendarDays,adjacentTimelineMonth,timelineDayAgenda,readTimelinePlans,timelinePlannerRows,timelinePlannerDeadlines,timelinePlannerClashes,timelinePlannerShown,timelinePlannerReview,timelinePlannerReport,bind,timelineEventLinks,timelineComparison,timelineChangeGroups,eventDeadlineCalendarText,timelineQuickRange,savedTimelineConflicts,shareTimelineUrl,readSharedTimeline,timelineMatches,timelineSelection,eventCalendarText,timelineMonthGroups,timelineEntryLabel,ukTimelineDay,timelinePreferences,readTimelinePreferences,saveTimelinePreferences,settingsView,clubView,passportView,nav,moreView,header,registrationOpen,calendarText,installGuide,sportdataId,parseSportdataLink,buildSportdataEvent,competitionSchedule,filterFightDayBouts,fightResultsSummary,fightResultsReport,priorityFightBouts,fightDayBriefing,saveStore,events,shiftBoutTime,markBoutChecked,fightDayGroup,boutCheckText,clubWebsite,parseHealthWeightXML,receiveHealthResult,validateWeightBackup,visibleWeights,weightText,state};})();'),context);
 const official='https://www.sportdata.org/kickboxing/sportsid/veranstaltung_info_main.php?vernr=2488';
 const timetable='https://www.sportdata.org/setglinc/dtm/dtm_timetable.php?eventid=2488&system=kickboxing';
 assert.strictEqual(context.__events.parseSportdataLink(official).id,'2488','official event URL accepted');
@@ -618,3 +618,53 @@ assert.equal(timeline.state.query,'');assert.equal(timeline.state.countryFilter,
 assert.equal(timeline.state.eventLayout,'season');assert.equal(timeline.state.eventFrom,'2027-01-01');
 context.document.querySelector=initialQuerySelector;
 console.log('Phase 300 checks passed: scope-preserving season access, month neighbours, entry deadline states, annual summary, clear search and retained saved data.');
+
+// Phase 301: profile discovery, opening details and the competition rail.
+{
+ const ui=context.__events;
+ const profile={id:'profile-test',name:'Éva Taylor',category:'Junior PF',ranking:'A',nationality:'GB'};
+ const team={id:'new-team',name:'City Kickboxing',memberIds:[profile.id]};
+ ui.state.groups.push(team);
+ assert(ui.athleteMatches(profile,'taylor eva','new-team'),'search ignores accents and word order');
+ assert(ui.athleteMatches(profile,'city pf',''),'search matches group and category together');
+ assert(!ui.athleteMatches(profile,'eva','other'),'team scope is respected');
+ assert(!ui.athleteMatches({...profile,id:'unlinked',club:'City Kickboxing'},'city',''),'stale club text is not a linked team');
+ assert(ui.athletePortrait(profile).includes('ÉT'),'initials replace missing photos');
+ const plain=ui.athleteCard(profile);
+ assert(plain.includes('<details class="panel athlete profile-card"'));
+ assert(!plain.includes('data-disclosure-key="athlete-profile:profile-test" open'));
+ ui.state.disclosures.add('athlete-profile:profile-test');
+ const expanded=ui.athleteCard(profile);
+ assert(expanded.includes('data-disclosure-key="athlete-profile:profile-test" open'));
+ for(const attr of ['data-pass','data-edit-athlete','data-injury-athlete','data-health-import','data-result-form','data-weight-form'])
+  assert(expanded.includes(attr+'="profile-test"'),'profile retains '+attr);
+ assert(!ui.athleteCard({...profile,name:'<img src=x onerror=alert(1)>'}).includes('<img src=x'));
+ ui.state.disclosures.delete('athlete-profile:profile-test');
+ ui.state.groups.pop();
+ const directory=ui.passportView();
+ for(const id of ['athleteSearch','athleteGroup','athleteCount','clearAthleteSearch','noAthletes'])assert(directory.includes('id="'+id+'"'));
+ const search={value:'unknown',focus(){}},group={value:''},clear={},count={},empty={},card={dataset:{profileId:'test-athlete'}};
+ const selectors={'#athleteSearch':search,'#athleteGroup':group,'#clearAthleteSearch':clear,'#athleteCount':count,'#noAthletes':empty};
+ const oldQuery=context.document.querySelector,oldQueryAll=context.document.querySelectorAll;
+ context.document.querySelector=key=>selectors[key]||null;
+ context.document.querySelectorAll=key=>key==='[data-profile-id]'?[card]:[];
+ ui.bindAthleteDirectory();assert(card.hidden);assert(!empty.hidden);assert.equal(count.textContent,'0 athletes');
+ search.value='test';search.oninput();assert(!card.hidden);assert(empty.hidden);assert.equal(count.textContent,'1 athlete');
+ group.value='other';group.onchange();assert(card.hidden);clear.onclick();assert(!card.hidden);assert(clear.hidden);
+ context.document.querySelector=oldQuery;context.document.querySelectorAll=oldQueryAll;
+ const sample=events.find(e=>e.id==='wku-english-open-2027');
+ const rendered=ui.eventCard({...sample,status:'Registration Open'});
+ assert(rendered.includes('30 Jan 2027'));assert(rendered.includes('25 Jan 2027'));
+ for(const attr of ['data-open','data-save','data-calendar'])assert(rendered.includes(attr+'="'+sample.id+'"'));
+ assert(rendered.includes('aria-label="Organiser: '));
+ assert(!ui.eventCard({...sample,name:'<script>',sourceUrl:'javascript:alert(1)',registration:'',closing:null}).includes('<script>'));
+ assert(!ui.eventCard({...sample,sourceUrl:'javascript:alert(1)',registration:''}).includes('href="javascript:'));
+ assert.equal((ui.header().match(/aria-current="page"/g)||[]).length,1);
+ assert.equal((ui.header().match(/class="ui-icon"/g)||[]).length,7);
+ assert.equal((ui.eventsView().match(/<h2>Competitions<\/h2>/g)||[]).length,1);
+ assert.equal((ui.eventsView().match(/id="refreshEvents"/g)||[]).length,1);
+ assert.equal((ui.eventsView().match(/id="timelineResults"/g)||[]).length,1);
+ const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version.split('.')[0];
+ assert(html.includes('FightEye v'+version));assert(app.includes("const VERSION='v"+version+"'"));
+ console.log('Phase 301 checks passed: profile search, team filters, photo fallback, profile controls, event actions, escaping and release consistency.');
+}
