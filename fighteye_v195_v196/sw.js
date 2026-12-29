@@ -1,5 +1,5 @@
-const CACHE = 'fighteye-v300-cache-v1';
-const ASSETS = ['./', './index.html', './styles.css?v=300', './app.js?v=300', './data/events.js?v=300', './data/events-api.json', './manifest.json', './assets/fighteye-logo.jpg', './assets/prestige-martial-arts.webp', './assets/hero.jpg', './assets/competition-arena.webp', './assets/icon-192.png', './assets/icon-512.png', './assets/apple-touch-icon.png'];
+const CACHE = 'fighteye-v301-cache-v1';
+const ASSETS = ['./', './index.html', './styles.css?v=301', './app.js?v=301', './data/events.js?v=301', './data/events-api.json', './manifest.json', './assets/fighteye-logo.jpg', './assets/prestige-martial-arts.webp', './assets/hero.jpg', './assets/competition-arena.webp', './assets/icon-192.png', './assets/icon-512.png', './assets/apple-touch-icon.png'];
 const assetUrls = new Set(ASSETS.map(path => new URL(path, self.registration.scope).href));
 const scopeUrl = new URL(self.registration.scope);
 const shellUrl = new URL('./index.html', self.registration.scope).href;

@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='v300';
+const VERSION='v301';
 const TRAVEL_BUDGET_DEFAULTS={travel:180,hotel:240,entry:90,food:80};
 const TRAVEL_PACK_ITEMS={documents:'Passport/licence',uniform:'Uniform',equipment:'Gloves and footpads',food:'Water and food',chargers:'Chargers',medication:'Medication'};
 const ENTRY_PLAN_STAGES={considering:'Considering',ready:'Ready to enter',entered:'Entered',skipping:'Skipping'};
@@ -24,6 +24,7 @@ state.rosterQuery='';state.rosterStatusFilter='all';state.rosterImportText='';st
 state.preparationOpen=false;state.coachBriefingOpen=false;state.preparationDrafts={};
 state.rosterCache=persisted.rosterCache&&typeof persisted.rosterCache==='object'?persisted.rosterCache:{};
 state.rosterCandidates=[];state.rosterError='';state.rosterLoading=false;state.rosterGroup='';state.rosterChecked=0;state.rosterTotal=0;state.rosterAttempt={};
+state.athleteQuery='';state.athleteGroup='';
 state.editAthlete='';state.clubDetailsError='';state.athleteEditError='';
 state.weightRecords=readWeightStore();state.weightError='';
 state.healthLinkedAthlete='';state.healthSyncAt='';state.healthSyncStatus='disconnected';state.healthBackgroundEnabled=false;
@@ -246,15 +247,22 @@ function statusFor(e,today=ukTimelineDay()){
 }
 function fmt(d){return new Date(d+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});}
 function days(d){return Math.ceil((new Date(d+'T23:59:59')-new Date())/86400000);}
-function uiIcon(name,size=20){
- const paths={
-  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 4h2m2 0h2m-6 3h2"/>',
-  team:'<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m18 0v-2a4 4 0 0 0-3-4M16 4a4 4 0 0 1 0 8"/><circle cx="10" cy="8" r="4"/>',
-  person:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"/>',
-  travel:'<path d="m22 2-7 20-4-9-9-4 20-7ZM11 13 22 2"/>',
-  more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
-  settings:'<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="8" cy="17" r="2" fill="currentColor" stroke="none"/>',
+// The same local icon set is used on the navigation bar, cards and sheets.
+const iconPaths={
+  calendar:'<rect x="3" y="4.5" width="18" height="17" rx="3.5"/><path d="M7.5 2.5v4m9-4v4M3 10h18M8 14h.1m3.9 0h.1m3.9 0h.1M8 17.5h.1m3.9 0h.1m3.9 0h.1"/>',
+  team:'<circle cx="9" cy="7.5" r="3.5"/><path d="M2 21v-1.5a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5V21M15.5 4a3.5 3.5 0 0 1 0 7M18.5 14.5a5 5 0 0 1 3.5 5V21"/>',
+  person:'<circle cx="12" cy="7.5" r="4.5"/><path d="M4 21a7 7 0 0 1 7-6h2a7 7 0 0 1 7 6"/>',
+  travel:'<path d="M3 14.5 10 11V5a2 2 0 0 1 4 0v6l7 3.5v2L14 15v4l2 1.5V22l-4-1-4 1v-1.5l2-1.5v-4l-7 1.5Z"/>',
+  more:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+  settings:'<circle cx="12" cy="12" r="3.3"/><path d="m9.7 2-.6 2.6-2.2 1.3-2.6-.8-2.2 3.8 2 1.9v2.4l-2 1.9 2.2 3.8 2.6-.8 2.2 1.3.6 2.6h4.6l.6-2.6 2.2-1.3 2.6.8 2.2-3.8-2-1.9v-2.4l2-1.9-2.2-3.8-2.6.8-2.2-1.3-.6-2.6Z"/>',
   theme:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>',
+  moon:'<path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/>',
+  add:'<path d="M12 4v16M4 12h16"/>',
+  injury:'<path d="M4 20a4.2 4.2 0 0 1 0-6L14 4a4.24 4.24 0 0 1 6 6L10 20a4.2 4.2 0 0 1-6 0Z M7.5 10.5l6 6m-3-9 6 6M11 12h.1m1.9 0h.1"/>',
+  pass:'<path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6M7 7h3v3H7zm7 0h3v3h-3zM7 14h3v3H7zm7 0h.1m2.9 0v3h-3"/>',
+  list:'<path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/>',
+  edit:'<path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1Z M14 6l4 4"/>',
+  season:'<rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9h18M9 9v11M15 9v11M3 15h18M8 2.5v4M16 2.5v4"/>',
   search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
   season:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -272,11 +280,11 @@ function uiIcon(name,size=20){
   server:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7h1m-1 9h1"/>',
   shield:'<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Zm-3 9 2 2 4-5"/>',
   link:'<path d="m10 13 4-4m-7 6-2 2a3 3 0 0 0 4 4l4-4m-2-8 4-4a3 3 0 0 1 4 4l-2 2"/>',
-  edit:'<path d="M13 4h7v7M20 4l-9 9m-5-7H4v14h14v-2"/>',
   heart:'<path d="M12 20 4 12a5 5 0 0 1 7-7l1 1 1-1a5 5 0 0 1 7 7Z"/>',
   trophy:'<path d="M7 4h10v6a5 5 0 0 1-10 0V4Zm5 11v4m-4 1h8M7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/>'
- };
- return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths[name]||paths.more}</svg>`;
+};
+function uiIcon(name,size=20){
+ return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${iconPaths[name]||iconPaths.more}</svg>`;
 }
 function disclosure(key,label,body,icon='chevron',className='',meta=''){
  return `<details class="disclosure ${className}" data-disclosure-key="${esc(key)}" ${state.disclosures.has(key)?'open':''}><summary>${uiIcon(icon)}<span>${esc(label)}</span>${meta?'<small>'+esc(meta)+'</small>':''}${uiIcon('chevron',16)}</summary><div class="disclosure-content">${body}</div></details>`;
@@ -284,15 +292,43 @@ function disclosure(key,label,body,icon='chevron',className='',meta=''){
 function nav(){
  const items=[['events','calendar','Events'],['club','team','Teams'],['passport','person','Athletes'],['travel','travel','Travel'],['more','more','Tools'],['settings','settings','Settings']];
  const specialist=['backend','integrations','analytics','production','sync','replay','rankings','parent','admin'].includes(state.tab);
- return `<nav class="nav" aria-label="Main navigation">${items.map(([id,icon,label])=>{const active=state.tab===id||(id==='more'&&specialist);return `<button type="button" class="${active?'active':''}" data-tab="${id}" ${active?'aria-current="page"':''}>${uiIcon(icon,21)}<span>${label}</span></button>`}).join('')}</nav>`;
+ return `<nav class="nav" aria-label="Main navigation">${items.map(([id,icon,label])=>{const active=state.tab===id||(id==='more'&&specialist);return `<button type="button" class="${active?'active':''}" data-tab="${id}" ${active?'aria-current="page"':''}>${uiIcon(icon,23)}<span>${label}</span></button>`}).join('')}</nav>`;
 }
 function header(){
- return `<header class="topbar"><div class="brand"><img src="assets/icon-192.png" alt="" width="40" height="40"><div><h1>FightEye</h1><small>Competition &amp; team planning</small></div></div><div class="header-actions"><button class="icon-btn" id="themeBtn" aria-label="Toggle colour theme">${uiIcon('theme',21)}</button></div></header>`;
+ const light=document.body?.classList.contains('light');
+ return `<header class="topbar"><div class="brand"><img src="assets/icon-192.png" alt="" width="40" height="40"><h1>FightEye</h1></div>${nav()}<div class="header-actions"><button class="icon-btn" id="themeBtn" aria-label="Toggle colour theme" title="Toggle colour theme" aria-pressed="${!!light}">${uiIcon(light?'moon':'theme',21)}</button></div></header>`;
 }
 function installGuide(){return `<section class="panel install-guide" aria-label="Install FightEye on iPhone"><div><span class="install-guide-icon" aria-hidden="true">📲</span><h2>Install FightEye on your iPhone</h2></div><p>In Safari, tap <strong>Share</strong> <span aria-label="Share icon">□↑</span>, scroll to <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</p><p class="muted">If this page opened in another app, open fighteyev1.netlify.app in Safari first.</p><button class="ghost" id="dismissInstallGuide" type="button">Got it</button></section>`;}
 function eventCard(e){
- const saved=state.saved.has(e.id),range=fmt(e.start)+(e.end!==e.start?' – '+fmt(e.end):'');
- return `<article class="event-card"><div class="event-art" style="--image:${esc(e.image)}"><div class="event-art-id"><span class="flag-emblem" aria-hidden="true">${esc(e.flag||'')}</span><span class="logo-pill">${esc(e.org)}</span></div><span class="status ${e.status==='Registration Open'?'open':e.status==='Closing Soon'?'soon':e.status==='Registration Closed'?'closed':e.status==='Results Available'?'results':''}">${esc(e.status)}</span></div><div class="event-body"><h3>${esc(e.name)}</h3><p class="event-location">${uiIcon('pin',16)}<span>${esc(e.city)} • ${esc(e.venue)}</span></p>${!e.sourceUrl?'<small class="event-source">Organiser listing unavailable • confirm dates before travel or entry</small>':''}<div class="meta"><div>${uiIcon('calendar',16)}<small>Dates</small><b>${esc(range)}</b></div><div>${uiIcon('clock',16)}<small>Entry deadline</small><b>${e.closing?esc(fmt(e.closing)):esc(timelineEntryLabel(e))}</b></div><div>${uiIcon('person',16)}<small>Watched</small><b>${esc(e.athletes)}</b></div></div>${e.kind?`<small class="event-source">${esc(e.kind)} • ${esc(e.access||'Check eligibility')}${e.notes?' • '+esc(e.notes):''}</small>`:''}<div class="actions"><button class="ghost icon-action ${saved?'is-saved':''}" data-save="${esc(e.id)}" aria-pressed="${saved}">${uiIcon('star',17)}${saved?'Saved':'Save'}</button><button class="primary icon-action" data-open="${esc(e.id)}">Open event ${uiIcon('right',16)}</button></div><div class="event-secondary"><div class="timeline-direct-links">${timelineEventLinks(e)}</div><button class="ghost calendar-action icon-action" data-calendar="${esc(e.id)}">${uiIcon('calendar',16)}Add to iPhone Calendar</button></div>${e.source?`<small class="event-source event-provenance">Source: ${esc(e.source)} • checked ${esc(e.verifiedAt||'date unavailable')}${e.sourceUrl?' • organiser link in Open':''}</small>`:''}</div></article>`;
+ const saved=state.saved.has(e.id),date=eventDates(e);
+ const statusClass={'Registration Open':'open','Closing Soon':'soon','Registration Closed':'closed','Results Available':'results','Competition Live':'live'}[e.status]||'';
+ const location=[e.city,e.venue].filter(Boolean).join(' · ')||e.country||'Location TBC';
+ const deadline=timelineDateIsValid(e.closing||'')?fmt(e.closing):'TBC';
+ return `<article class="event-card">
+  <div class="event-art">
+   <div class="event-art-id"><span class="flag-emblem" aria-hidden="true">${esc(e.flag||'')}</span><span class="logo-pill">${esc(e.org)}</span></div>
+   <span class="status ${statusClass}">${esc(e.status)}</span>
+  </div>
+  <div class="event-body">
+   <h3>${esc(e.name)}</h3>
+   <p class="event-location">${uiIcon('pin',17)}<span>${esc(location)}</span></p>
+   <div class="card-facts">
+    <div>${uiIcon('calendar',17)}<b>${esc(date)}</b></div>
+    <div>${uiIcon('clock',17)}<span>Entry deadline</span><b>${esc(deadline)}</b></div>
+    ${e.athletes?`<div>${uiIcon('person',17)}<span>Watched athletes</span><b>${esc(e.athletes)}</b></div>`:''}
+   </div>
+   ${!e.sourceUrl?'<small class="event-source">Organiser listing unavailable. Confirm dates before travel or entry.</small>':''}
+   ${e.kind?`<small class="event-source">${esc(e.kind)} · ${esc(e.access||'Check eligibility')}${e.notes?' · '+esc(e.notes):''}</small>`:''}
+   <div class="actions">
+    <button class="ghost icon-action ${saved?'is-saved':''}" data-save="${esc(e.id)}" aria-pressed="${saved}" aria-label="${saved?'Saved':'Save'} ${esc(e.name)}">${uiIcon('star',18)}${saved?'Saved':'Save'}</button>
+    <button class="primary icon-action" data-open="${esc(e.id)}" aria-label="Open event: ${esc(e.name)}">Open event ${uiIcon('chevron',18)}</button>
+   </div>
+   <div class="event-secondary">
+    <div class="timeline-direct-links">${timelineEventLinks(e)}</div>
+    <button class="ghost calendar-action icon-action" data-calendar="${esc(e.id)}" aria-label="Add to iPhone Calendar: ${esc(e.name)}">${uiIcon('calendar',16)}Add to Calendar</button>
+   </div>
+  </div>
+ </article>`;
 }
 function registrationOpen(e,now){return !e.kind&&!!e.closing&&e.start>now&&e.closing>=now;}
 function timelineEntryLabel(e,today=ukTimelineDay()){
@@ -331,7 +367,7 @@ function timelineHttpsUrl(value){
  try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:''}catch{return ''}
 }
 function timelineEventLinks(e,today=ukTimelineDay()){
- const link=(url,label)=>`<a class="ghost" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="${label}: ${esc(e.name)}">${label} ↗</a>`;
+ const link=(url,label)=>`<a class="ghost" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="${label}: ${esc(e.name)}">${label} ${uiIcon("link",15)}</a>`;
  const source=timelineHttpsUrl(e.sourceUrl)||timelineHttpsUrl(e.registration),results=e.end<today?timelineHttpsUrl(e.resultsUrl):'';
  return (source?link(source,'Organiser'):'')+(results?link(results,'Results'):'');
 }
@@ -447,10 +483,13 @@ function timelineCompactRow(e){
  return `<article class="timeline-row"><div class="timeline-row-date"><strong>${esc(fmt(e.start))}${e.end!==e.start?' – '+esc(fmt(e.end)):''}</strong><small>${esc(e.status)}</small>${entry?`<small class="compact-entry entry-${entry.tone}">${uiIcon('clock',14)}${esc(entry.label)}</small>`:''}</div><div class="timeline-row-copy"><h3>${e.flag?`<span class="compact-flag" aria-hidden="true">${esc(e.flag)}</span> `:''}${esc(e.name)}</h3><small>${esc(e.series||e.org)} · ${esc(e.city||e.country||'Location TBC')}</small>${e.venue&&e.venue!==e.city?`<small>${esc(e.venue)}</small>`:''}</div><div class="timeline-row-actions"><button class="ghost icon-action ${saved?'is-saved':''}" data-save="${esc(e.id)}" aria-pressed="${saved}" aria-label="${saved?'Unsave':'Save'} ${esc(e.name)}">${uiIcon('star',16)}${saved?'Saved':'Save'}</button><button class="primary" data-open="${esc(e.id)}" aria-label="Open ${esc(e.name)}">Open</button>${timelineEventLinks(e)}</div></article>`;
 }
 function eventsView(){
- const today=ukTimelineDay(),live=events.find(e=>e.start<=today&&e.end>=today),next=events.find(e=>e.start>today);
  const activeFilters=[state.filter!=='All',state.sourceFilter!=='All sources',state.seriesFilter!=='All organisers',state.kindFilter!=='All activities',!!state.countryFilter].filter(Boolean).length;
  const filters=`<select id="filter" class="search" aria-label="Event status or region"><option value="All">All statuses and regions</option>${['Registration Open','Closing Soon','Competition Live','Results Available','Registration Closed','Past event','Date confirmed • entry TBC','UK','Europe','World Cups'].map(x=>`<option ${state.filter===x?'selected':''}>${x}</option>`).join('')}</select><select id="sourceFilter" class="search" aria-label="Event source">${['All sources','Sportdata','Smoothcomp','Kihapp','USA Karate','USA Combat Sports','Original catalogue'].map(x=>`<option ${state.sourceFilter===x?'selected':''}>${x}</option>`).join('')}</select><select id="seriesFilter" class="search" aria-label="Event organiser"><option>All organisers</option>${[...new Set([...events.map(e=>e.series||e.org),state.seriesFilter].filter(x=>x&&x!=='All organisers'))].sort().map(x=>`<option ${state.seriesFilter===x?'selected':''}>${esc(x)}</option>`).join('')}</select><select id="kindFilter" class="search" aria-label="Activity type">${['All activities','Competition','Squad training','Seminar'].map(x=>`<option ${state.kindFilter===x?'selected':''}>${x}</option>`).join('')}</select><select id="countryFilter" class="search" aria-label="Event country"><option value="">All countries</option>${[...new Set([...timelineCountries(events),state.countryFilter].filter(Boolean))].sort().map(country=>`<option value="${esc(country)}" ${state.countryFilter===country?'selected':''}>${esc(country)}</option>`).join('')}</select><button class="ghost" type="button" id="clearTimelineFilters">Clear filters</button>`;
- return `<section class="competition-intro"><div class="intro-copy"><h2>Competitions</h2>${live?`<p>Happening now · ${esc(live.name)}</p>`:next?`<p>Next listed event · ${esc(fmt(next.start))}</p>`:''}</div></section>
+ const today=ukTimelineDay(),next=events.find(e=>e.start>today),live=events.find(e=>e.start<=today&&e.end>=today);
+ const subtitle=live?'Happening now · '+live.name:next?'Next event · '+fmt(next.start):'Competition calendar';
+ return `<section class="competition-intro">
+  <div class="intro-copy"><h2>Competitions</h2><p>${esc(subtitle)}</p></div>
+ </section>
  <section class="calendar-search" aria-label="Find competitions"><div class="search-with-icon">${uiIcon('search',19)}<input id="search" aria-label="Search competitions" class="search" value="${esc(state.query)}" placeholder="Search competitions"><button type="button" id="clearEventSearch" class="search-clear" aria-label="Clear competition search" title="Clear search" ${state.query?'':'hidden'}>${uiIcon('close',18)}</button></div>${disclosure('event-filters','Filters',`<div class="filter-grid">${filters}</div>`,'filter','filter-disclosure',activeFilters?String(activeFilters)+' active':'')}</section>
  ${timelineResults()}
  <section class="stats overview-stats" aria-label="Competition overview"><button class="stat" data-filter-stat="All">${uiIcon('calendar')}<strong>${events.length}</strong><span>Events</span></button><button class="stat" data-filter-stat="Closing Soon">${uiIcon('clock')}<strong>${events.filter(e=>statusFor(e)==='Closing Soon').length}</strong><span>Closing soon</span></button><button class="stat" data-event-period="saved">${uiIcon('star')}<strong>${state.saved.size}</strong><span>Saved</span></button><button class="stat" data-tab="passport">${uiIcon('team')}<strong>${athletes.length}</strong><span>Athletes</span></button></section>`;
@@ -632,8 +671,8 @@ function timelinePlanningSummary(rows,saved,plans,today){
 }
 function timelinePlanningShortcuts(today){
  const summary=timelinePlanningSummary(events,state.saved,state.timelinePlans,today);
- const savedLabel=summary.savedUpcoming?summary.savedUpcoming+' upcoming saved'+(summary.dueSoon?' · '+summary.dueSoon+' due in 7 days':''):'No upcoming saved events';
- const deadlineLabel=summary.openCount?summary.openCount+' open · Next '+fmt(summary.nextDeadline):'No published open deadlines';
+ const savedLabel=summary.savedUpcoming?summary.savedUpcoming+' upcoming'+(summary.dueSoon?' · '+summary.dueSoon+' due in 7 days':''):'No upcoming events saved';
+ const deadlineLabel=summary.openCount?summary.openCount+' open · '+fmt(summary.nextDeadline):'No open deadlines';
  const shortcut=(key,icon,label,detail,urgent=false)=>`<button type="button" class="planning-shortcut ${urgent?'planning-urgent':''}" data-planning-destination="${key}"><span class="planning-icon">${uiIcon(icon,21)}</span><span class="planning-shortcut-copy"><strong>${esc(label)}</strong><small>${esc(detail)}</small></span>${uiIcon('chevron',17)}</button>`;
  return `<div class="planning-shortcuts" role="group" aria-label="Quick competition planning">${shortcut('planner','star','My entry plan',savedLabel,summary.dueSoon>0)}${shortcut('deadlines','clock','Entry deadlines',deadlineLabel)}</div>`;
 }
@@ -658,7 +697,7 @@ function timelineResults(){
  const monthContext=shownMonth&&state.eventLayout!=='calendar'&&state.eventLayout!=='season'?timelineMonthContext(list,shownMonth,monthCounts,today):'';
  const seasonShortcut=state.eventLayout!=='season'&&!monthContext?`<button type="button" class="ghost season-shortcut" id="openSeasonOverview">${uiIcon('season',18)}<span>Season</span></button>`:'';
  const monthControl=state.eventLayout==='season'?'':`<label>Month<select id="timelineMonth" class="search"><option value="">${state.eventLayout==='calendar'?'Automatic month':'All months'}</option>${months.map(m=>`<option value="${m}" ${m===state.eventMonth?'selected':''}>${esc(timelineMonthLabel(m))} · ${monthCounts.get(m)||0}</option>`).join('')}</select></label>`;
- const navigation=state.eventLayout==='cards'&&list.length>1?`<div class="timeline-navigation"><span class="swipe-label">${uiIcon('right',17)} <span>Swipe to explore <small id="timelineCardPosition">1 of ${list.length}</small></span></span><div class="timeline-arrows"><button class="ghost icon-btn" type="button" id="timelinePrevious" aria-label="Previous event">${uiIcon('left')}</button><button class="ghost icon-btn" type="button" id="timelineNext" aria-label="Next event">${uiIcon('right')}</button></div></div>`:'';
+ const navigation=state.eventLayout==='cards'&&list.length>1?`<div class="timeline-swipe"><span class="swipe-label">${uiIcon('right',17)} <span>Swipe to explore</span></span><div class="timeline-arrows"><small id="timelineCardPosition">1 of ${list.length}</small><button class="ghost icon-btn" type="button" id="timelinePrevious" aria-label="Previous event">${uiIcon('left')}</button><button class="ghost icon-btn" type="button" id="timelineNext" aria-label="Next event">${uiIcon('right')}</button></div></div>`:'';
  const dateControls=`<div class="timeline-shortcuts" role="group" aria-label="Quick date ranges">
  <button type="button" class="ghost" data-timeline-days="7">Next 7 days</button><button type="button" class="ghost" data-timeline-days="30">Next 30 days</button><button type="button" class="ghost" data-timeline-days="90">Next 90 days</button>
  <button type="button" class="ghost" id="clearTimelineDates">Clear dates</button>
@@ -669,17 +708,22 @@ function timelineResults(){
  <details class="timeline-reminders"><summary>Entry deadline reminders</summary><p>Export shown open entry deadlines as all-day calendar entries with an alert two days before when there is enough notice. Your calendar app controls whether alerts are enabled.</p><button class="ghost" type="button" id="exportTimelineReminders" ${timelineReminderRows(list,today).length?'':'disabled'}>Export deadline reminders (.ics)</button></details>
  <details class="timeline-share"><summary>Share view</summary><p>The link includes your filters and search text. Saved view opens as Upcoming for the recipient; your saved events stay on this device.</p><label>Shareable link<input id="timelineShareLink" class="search" type="url" readonly></label><button class="ghost" type="button" id="copyTimelineView">Copy view link</button><small id="timelineCopyStatus" role="status"></small></details>
  </div>`;
- return `<section class="section competition-calendar" id="timelineResults"><div class="section-head timeline-heading"><div><h2>Competition calendar</h2><small>${list.length} matching events · ${esc(state.eventRefresh||'Published calendar')}</small></div><button class="ghost icon-btn" id="refreshEvents" aria-label="Check for event updates" title="Check for event updates">${uiIcon('refresh',20)}</button></div>
- <div class="event-period" role="group" aria-label="Event period">${[['upcoming','Upcoming'],['open','Registration open'],['past','Past'],['results','Results'],['saved','Saved'],['all','All']].map(([key,label])=>`<button data-event-period="${key}" class="chip ${state.eventPeriod===key?'active':''}" aria-pressed="${state.eventPeriod===key}">${label}</button>`).join('')}</div>
+ const count=list.length+' '+(list.length===1?'event':'events');
+ return `<section class="section competition-calendar" id="timelineResults" aria-label="Competition calendar">
+ <div class="calendar-controls"><div class="event-period" role="group" aria-label="Event period">${[['upcoming','Upcoming'],['saved','Saved'],['open','Registration open'],['past','Past'],['results','Results'],['all','All']].map(([key,label])=>`<button data-event-period="${key}" class="chip ${state.eventPeriod===key?'active':''}" aria-pressed="${state.eventPeriod===key}">${label}</button>`).join('')}</div>
  <div class="timeline-quick-controls ${state.eventLayout==='season'?'season-controls':seasonShortcut?'with-season-shortcut':''}">${monthControl}
  <label>View<select id="timelineLayout" class="search"><option value="cards">Swipe cards</option><option value="list" ${state.eventLayout==='list'?'selected':''}>Compact list</option><option value="deadlines" ${state.eventLayout==='deadlines'?'selected':''}>Entry deadlines</option><option value="calendar" ${state.eventLayout==='calendar'?'selected':''}>Month calendar</option><option value="season" ${state.eventLayout==='season'?'selected':''}>Season overview</option></select></label>${seasonShortcut}
- </div>
+ </div></div>
  ${scopeCount?`<div class="timeline-scope"><span>${scopeCount} active ${scopeCount===1?'filter':'filters'}</span><button type="button" class="ghost" id="clearTimelineScope">Clear filters</button></div>`:''}
- ${timelinePlanningShortcuts(today)}
  ${state.eventPeriod==='saved'?timelineEntryPlanPanel():''}
  ${monthContext}
- ${navigation}
+ <div class="timeline-navigation">
+  <span class="timeline-count" role="status">${esc(count)}${state.eventRefresh?' · '+esc(state.eventRefresh):''}</span>
+  <button class="icon-btn" id="refreshEvents" aria-label="Check for event updates" title="Check for event updates">${uiIcon('refresh',18)}</button>
+  ${navigation}
+ </div>
  ${invalidRange?'<p role="alert">Enter a valid date range. The to date must be on or after the from date.</p>':''}${state.eventLayout==='deadlines'?'<p class="muted">Shows open registrations with a published closing date, soonest deadline first. Date filters apply to event dates.</p>':''}${state.eventLayout==='season'?timelineSeasonView(list,today):state.eventLayout==='calendar'?timelineCalendarView(list,shownMonth,{from:state.eventFrom,to:state.eventTo}):list.length?(state.eventLayout==='deadlines'?`<div class="timeline-list">${list.map(timelineDeadlineRow).join('')}</div>`:state.eventLayout==='list'?`<div class="timeline-list">${timelineMonthGroups(list).map(([month,rows])=>`<section class="timeline-month">${monthContext?'':`<h3>${esc(timelineMonthLabel(month))} <small>${rows.length} ${rows.length===1?'event':'events'}</small></h3>`}${rows.map(timelineCompactRow).join('')}</section>`).join('')}</div>`:`<div class="carousel" id="timelineTrack" data-timeline-key="${esc(key)}" role="region" aria-label="Competition timeline" tabindex="0">${list.map(eventCard).join('')}</div>`):'<div class="panel"><h3>No matching events</h3><button class="button" id="reset">Reset filters</button></div>'}
+ ${timelinePlanningShortcuts(today)}
  <div class="calendar-utilities">${disclosure('timeline-dates','Date range',dateControls,'calendar','',hasDates?'Active':'')}${disclosure('timeline-exports','Export, reminders & share',exportControls,'download')}</div>
  ${state.sourceFilter==='USA Combat Sports'?'<p class="muted">No dated USA Combat Sports event listings have been verified yet.</p>':''}${timelineChangesPanel()}${state.eventPeriod==='saved'?timelineComparePanel():''}${timelineConflictsPanel(today)}
  </section>`;
@@ -705,7 +749,89 @@ function settingsView(){return `<section class="section"><div class="section-hea
 function athleteProfileForm(a){return state.editAthlete===a.id?`<form class="club-form athlete-edit" data-athlete-form="${esc(a.id)}"><label>Name<input class="budget" name="name" required maxlength="80" value="${esc(a.name)}"></label><label>Nationality (two-letter code)<input class="budget" name="nationality" maxlength="2" value="${esc(a.nationality||'GB')}"></label><label>Competition category<input class="budget" name="category" maxlength="80" value="${esc(a.category||'')}"></label><label>Ranking / division<input class="budget" name="ranking" maxlength="80" value="${esc(a.ranking||'')}"></label><label>Weight<input class="budget" name="weight" maxlength="30" value="${esc(a.weight||'')}"></label><label>Licence<input class="budget" name="licence" maxlength="60" value="${esc(a.licence||'')}"></label><label>Photo or avatar (PNG, JPEG or WebP, up to 4 MB)<input class="budget" name="photo" type="file" accept="image/png,image/jpeg,image/webp"></label>${athletePhoto(a)?'<label><input type="checkbox" name="removePhoto"> Remove current photo</label>':''}<fieldset class="profile-membership"><legend>Clubs and national teams</legend>${state.groups.map(g=>`<label><input type="checkbox" name="groups" value="${esc(g.id)}" ${(g.memberIds||[]).includes(a.id)?'checked':''}> ${esc(g.name)}</label>`).join('')}</fieldset><fieldset class="profile-emergency"><legend>Emergency contact • stored on this device</legend><label>Name<input class="budget" name="emergencyName" maxlength="80" value="${esc(a.emergencyName||'')}"></label><label>Phone<input class="budget" name="emergencyPhone" type="tel" maxlength="40" value="${esc(a.emergencyPhone||'')}"></label></fieldset>${state.athleteEditError?`<p role="alert">${esc(state.athleteEditError)}</p>`:''}<button class="button" type="submit">Save athlete profile</button></form>`:''}
 function seasonSummary(a){const year=new Date().getFullYear(),rows=(a.annualResults||[]).filter(r=>Number(r.year)===year),sum=k=>rows.reduce((n,r)=>n+(Number(r[k])||0),0),weights=athleteWeights(a.id),first=weights[0],last=weights[weights.length-1];return `<div class="season-summary"><strong>${year} season</strong><span>${rows.length} organisations · 🥇 ${sum('gold')} · 🥈 ${sum('silver')} · 🥉 ${sum('bronze')}</span><small>${first&&last&&first!==last?`Weight: ${esc(weightText(first.kg))} → ${esc(weightText(last.kg))} (${esc(first.date)} to ${esc(last.date)})`:'Weight trend appears after two dates'}</small></div>`}
 function annualResults(a){const records=Array.isArray(a.annualResults)?a.annualResults:[];return `<section class="annual-results"><h4>Year record by organisation</h4>${seasonSummary(a)}${records.length?`<div class="annual-list">${[...records].sort((x,y)=>y.year-x.year||x.organisation.localeCompare(y.organisation)).map(r=>`<div class="annual-row"><div><strong>${esc(r.year)} • ${esc(r.organisation)}</strong><span>🥇 ${Number(r.gold)||0} · 🥈 ${Number(r.silver)||0} · 🥉 ${Number(r.bronze)||0}</span></div><button class="ghost" data-delete-result="${esc(a.id)}" data-year="${esc(r.year)}" data-organisation="${esc(r.organisation)}" aria-label="Remove ${esc(r.year)} ${esc(r.organisation)} record">Remove</button></div>`).join('')}</div>`:'<p class="muted">No annual results recorded yet.</p>'}<form class="annual-form" data-result-form="${esc(a.id)}"><label>Year<input class="budget" name="year" type="number" min="2000" max="2100" required value="${new Date().getFullYear()}"></label><label>Organisation<input class="budget" name="organisation" required maxlength="60" list="org-${esc(a.id)}" placeholder="e.g. WAKO"></label><datalist id="org-${esc(a.id)}">${['WAKO','WKU','ICO','ISKA','WKKC','WKC','GB Grand Slam','Other'].map(o=>`<option value="${esc(o)}">`).join('')}</datalist><label>Gold<input class="budget" name="gold" type="number" min="0" max="999" required value="0"></label><label>Silver<input class="budget" name="silver" type="number" min="0" max="999" required value="0"></label><label>Bronze<input class="budget" name="bronze" type="number" min="0" max="999" required value="0"></label><button class="ghost" type="submit">Save year record</button></form><small>Saving the same year and organisation updates its totals.</small></section>`}
-function passportView(){return `<section class="section"><div class="section-head"><div><h2>Athlete Passport</h2><small>Digital documents and competition readiness</small></div></div><div class="grid">${athletes.map(a=>`<article class="panel athlete">${athletePhoto(a)?`<img class="avatar athlete-photo" src="${esc(a.photo)}" alt="${esc(a.name)}">`:`<div class="avatar">${esc(a.flag||'🥋')}</div>`}<h3>${esc(a.name)}</h3><p>${esc(a.category||a.ranking||'Category to be confirmed')}</p><p class="muted">${state.groups.filter(g=>(g.memberIds||[]).includes(a.id)).map(g=>esc(g.name)).join(' • ')||'No club or team linked'}</p><div class="check-grid"><span>Licence <b>${esc(a.licence)}</b></span><span>Insurance <b>${esc(a.insurance)}</b></span><span>Weight <b>${esc(latestWeight(a))}</b></span><span>Passport <b>${esc(a.passport)}</b></span><span>Medical <b>${esc(a.medical)}</b></span><span>Record <b>${esc(a.record)}</b></span></div>${athleteAffiliations(a)}<button class="button injury-card-action" data-injury-athlete="${esc(a.id)}">🩹 Record injury</button>${state.clubForm==='injury'&&state.injuryAthleteId===a.id?injuryPanel(state.groups.find(g=>(g.memberIds||[]).includes(a.id))||state.groups[0],[a]):''}<button class="ghost" data-edit-athlete="${esc(a.id)}">Edit profile</button>${athleteProfileForm(a)}${disclosure("athlete-results:"+a.id,"Year record & medals",annualResults(a),"trophy","athlete-disclosure")}${disclosure("athlete-weight:"+a.id,"Weight & Apple Health",weightPanel(a),"heart","athlete-disclosure")}<button class="button" data-pass="${esc(a.id)}">Open QR pass</button></article>`).join('')}</div></section>`;}
+function athletePortrait(a){
+ if(athletePhoto(a))return `<img class="avatar athlete-photo" src="${esc(a.photo)}" alt="" loading="lazy" width="56" height="56">`;
+ const initials=String(a.name||'').trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]||'').join('').toUpperCase();
+ return `<span class="athlete-photo athlete-photo-placeholder" aria-hidden="true">${esc(initials)||uiIcon('person')}</span>`;
+}
+function athleteTeams(a){return state.groups.filter(g=>(g.memberIds||[]).includes(a.id))}
+function athleteMatches(a,query,groupId){
+ const teams=athleteTeams(a);
+ if(groupId&&!teams.some(team=>team.id===groupId))return false;
+ const words=timelineSearchWords(query);
+ if(!words.length)return true;
+ const text=timelineSearchWords([a.name,a.category,a.ranking,a.nationality,...teams.map(team=>team.name)].filter(Boolean).join(' ')).join(' ');
+ return words.every(word=>text.includes(word));
+}
+function athleteCard(a){
+ const teams=athleteTeams(a),team=teams[0],logo=team&&clubLogo(team);
+ const key='athlete-profile:'+a.id,editing=state.editAthlete===a.id,injury=state.clubForm==='injury'&&state.injuryAthleteId===a.id;
+ const open=editing||injury||state.disclosures.has(key);
+ const facts=[['Licence',a.licence],['Insurance',a.insurance],['Passport',a.passport],['Medical',a.medical],['Record',a.record],['Weight',latestWeight(a)]];
+ return `<details class="panel athlete profile-card" data-profile-id="${esc(a.id)}" data-disclosure-key="${esc(key)}" ${open?'open':''}>
+  <summary>
+   <span class="profile-picture">${athletePortrait(a)}${logo?`<img class="profile-club-logo" src="${esc(logo)}" alt="" width="23" height="23" loading="lazy">`:''}</span>
+   <span class="profile-name"><strong>${esc(a.name)}</strong><small>${esc(a.category||a.ranking||'Category TBC')}</small><small>${esc(team?.name||'No team linked')}</small></span>
+   ${uiIcon('chevron',19)}
+  </summary>
+  <div class="profile-content">
+   ${athleteAffiliations(a)}
+   <dl class="profile-facts">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value||'Not recorded')}</dd></div>`).join('')}</dl>
+   <div class="profile-actions">
+    <button class="primary icon-action" data-pass="${esc(a.id)}">${uiIcon('pass',18)} Open QR pass</button>
+    <button class="ghost icon-action" data-edit-athlete="${esc(a.id)}" aria-expanded="${editing}">${uiIcon('edit',17)}${editing?'Cancel edit':'Edit profile'}</button>
+    <button class="ghost icon-action injury-card-action" data-injury-athlete="${esc(a.id)}" aria-expanded="${injury}">${uiIcon('injury',18)}${injury?'Close tracker':'Record injury'}</button>
+   </div>
+   ${athleteProfileForm(a)}
+   ${injury?injuryPanel(team||state.groups[0],[a]):''}
+   ${disclosure('athlete-results:'+a.id,'Year record & medals',annualResults(a),'trophy','athlete-disclosure')}
+   ${disclosure('athlete-weight:'+a.id,'Weight & Apple Health',weightPanel(a),'heart','athlete-disclosure')}
+  </div>
+ </details>`;
+}
+function passportView(){
+ if(!state.groups.some(g=>g.id===state.athleteGroup))state.athleteGroup='';
+ const groupOptions=state.groups.map(g=>`<option value="${esc(g.id)}" ${state.athleteGroup===g.id?'selected':''}>${esc(g.name)}</option>`).join('');
+ return `<section class="section athlete-directory">
+  <div class="section-head"><h2>Athletes</h2><button class="ghost icon-action" data-tab="club">${uiIcon('team',18)} Teams</button></div>
+  <div class="athlete-tools">
+   <div class="search-with-icon">${uiIcon('search',19)}<input id="athleteSearch" class="search" type="search" aria-label="Search athletes" placeholder="Search by name, team or category" value="${esc(state.athleteQuery)}"></div>
+   <select class="search" id="athleteGroup" aria-label="Filter athletes by team"><option value="">All teams</option>${groupOptions}</select>
+  </div>
+  <div class="athlete-directory-bar"><small id="athleteCount" role="status"></small><button id="clearAthleteSearch" class="ghost" type="button" hidden>Clear filters</button></div>
+  <div class="athlete-list">${athletes.map(athleteCard).join('')}</div>
+  <div id="noAthletes" class="panel" hidden>${athletes.length?'No athletes match your search.':'Add an athlete in Teams to create a profile.'}</div>
+ </section>`;
+}
+function focusProfileAction(id,selector){
+ const card=$$('[data-profile-id]').find(item=>item.dataset.profileId===id);
+ if(card?.hidden)return;
+ const field=card?.querySelector(selector);
+ if(!field)return;
+ if(field.matches('section'))field.tabIndex=-1;
+ field.focus({preventScroll:true});field.scrollIntoView({block:'center'});
+}
+function bindAthleteDirectory(){
+ const search=$('#athleteSearch'),group=$('#athleteGroup'),clear=$('#clearAthleteSearch');
+ if(!search||!group||!clear)return;
+ const cards=new Map($$('[data-profile-id]').map(card=>[card.dataset.profileId,card]));
+ const apply=()=>{
+  state.athleteQuery=search.value;state.athleteGroup=group.value;
+  let shown=0;
+  for(const a of athletes){
+   const card=cards.get(a.id);
+   if(!card)continue;
+   card.hidden=!athleteMatches(a,state.athleteQuery,state.athleteGroup);
+   if(!card.hidden)shown++;
+  }
+  $('#athleteCount').textContent=shown+' '+(shown===1?'athlete':'athletes');
+  $('#noAthletes').hidden=!!shown;
+  clear.hidden=!state.athleteQuery&&!state.athleteGroup;
+ };
+ search.oninput=group.onchange=apply;
+ clear.onclick=()=>{search.value=group.value='';apply();search.focus()};
+ apply();
+}
 // An explicit event choice wins; otherwise prefer the next saved upcoming event.
 function travelChoices(rows,today){
  const valid=rows.filter(e=>timelineDateIsValid(e.start)&&timelineDateIsValid(e.end)&&e.end>=e.start);
@@ -1136,9 +1262,9 @@ function clubView(){
  const available=athletes.filter(a=>!(group.memberIds||[]).includes(a.id));
  const website=clubWebsite(clubField(group,'website')),email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clubField(group,'email'))?clubField(group,'email'):'',phone=String(clubField(group,'phone')).replace(/[^+\d]/g,''),address=clubField(group,'address');
  return `<section class="section club-os"><div class="section-head"><div><h2>Teams &amp; athletes</h2><small>Clubs and national fight teams</small></div></div>
- <div class="club-switch" role="group" aria-label="Clubs and teams">${state.groups.map(g=>`<button class="chip ${g.id===group.id?'active':''}" data-group="${esc(g.id)}">${clubLogo(g)?`<img class="club-switch-logo" src="${esc(clubLogo(g))}" alt="">`:g.kind==='national'?'🌍':'🥋'} ${esc(g.name)}</button>`).join('')}</div>
- <div class="club-tools"><button class="button" data-club-form="athlete">Add athlete</button><button class="ghost" data-club-form="group">Add club or national team</button><button class="ghost" data-club-form="injury">🩹 Injury tracker</button></div>
- <nav class="club-section-nav" aria-label="Club sections"><a href="#clubRosterWorkspace">Roster</a><a href="#clubEventTracker">Event squad</a><a href="#eventOperations">Coach overview</a><a href="#clubDiscovery">Discover fighters</a></nav>
+ <div class="club-switch" role="group" aria-label="Clubs and teams">${state.groups.map(g=>`<button class="chip ${g.id===group.id?'active':''}" data-group="${esc(g.id)}">${clubLogo(g)?`<img class="club-switch-logo" src="${esc(clubLogo(g))}" alt="">`:uiIcon(g.kind==='national'?'team':'shield',19)} ${esc(g.name)}</button>`).join('')}</div>
+ <div class="club-tools"><button class="button" data-club-form="athlete">${uiIcon("add",18)} Add athlete</button><button class="ghost" data-club-form="group">${uiIcon("team",18)} Add club or national team</button><button class="ghost" data-club-form="injury">${uiIcon("injury",18)} Injury tracker</button></div>
+ <nav class="club-section-nav" aria-label="Club sections"><a href="#clubRosterWorkspace">${uiIcon("list",17)} Roster</a><a href="#clubEventTracker">${uiIcon("team",17)} Event squad</a><a href="#eventOperations">${uiIcon("chart",17)} Coach overview</a><a href="#clubDiscovery">${uiIcon("search",17)} Discover fighters</a></nav>
  <section class="panel club-roster-discovery" id="clubDiscovery"><div class="section-head"><div><h3>Discover club fighters</h3><small>Automatic public-source check for ${esc(group.name)}</small></div><button class="ghost" type="button" id="refreshRoster" ${state.rosterLoading?'disabled':''}>${state.rosterLoading?'Checking…':'Refresh matches'}</button></div><p class="muted">FightEye checks nearby Sportdata events and recent WAKO ranking results when you open this club, then refreshes after 24 hours. Public competition records are not a complete or current membership list. Review each match before adding it.</p>${state.rosterGroup===group.id&&state.rosterError?`<p role="alert">${esc(state.rosterError)}</p>`:''}${state.rosterGroup===group.id&&state.rosterChecked?`<small>${state.rosterChecked} of ${state.rosterTotal} public pages checked</small>`:''}${state.rosterGroup===group.id&&state.rosterCandidates.length?`<div class="roster-candidates"><h4>${state.rosterCandidates.length} possible fighter${state.rosterCandidates.length===1?'':'s'} · review before adding</h4>${state.rosterCandidates.map((candidate,i)=>{const existing=athletes.find(a=>a.name.trim().toLocaleLowerCase()===candidate.name.trim().toLocaleLowerCase());return `<div class="roster-candidate"><span>${esc(candidate.name)}${existing?' · already in FightEye':''}<small>${candidate.sources.length} public source${candidate.sources.length===1?'':'s'} · <a href="${esc(candidate.sources[0])}" target="_blank" rel="noopener noreferrer">View source ↗</a></small></span><button type="button" class="ghost" data-add-roster-candidate="${i}" ${existing&&(group.memberIds||[]).includes(existing.id)?'disabled':''}>${existing&&(group.memberIds||[]).includes(existing.id)?'On roster':'Add to roster'}</button></div>`}).join('')}</div>`:state.rosterGroup===group.id&&!state.rosterLoading&&!state.rosterError?'<p class="muted">No matches found in the checked sources. You can still add athletes manually.</p>':''}</section>
  ${state.clubForm==='group'?`<form class="panel club-form" id="groupForm"><h3>Add club or national team</h3><label>Name<input class="budget" name="name" required maxlength="80" placeholder="Team name"></label><label>Type<select class="budget" name="kind"><option value="club">Club</option><option value="national">National fight team</option></select></label><label>Country<input class="budget" name="country" required maxlength="60" placeholder="Country"></label><button class="button" type="submit">Create team</button></form>`:''}
  ${state.clubForm==='athlete'?`<form class="panel club-form" id="athleteForm"><h3>Add athlete to ${esc(group.name)}</h3><label>Name<input class="budget" name="name" required maxlength="80" placeholder="Athlete name"></label><label>Category / ranking<input class="budget" name="ranking" maxlength="80" placeholder="e.g. Older cadet −42kg PF"></label><label>Weight<input class="budget" name="weight" maxlength="30" placeholder="e.g. 42 kg"></label><button class="button" type="submit">Save athlete</button></form>`:''}
@@ -1147,7 +1273,7 @@ function clubView(){
  <div class="panel club-summary club-title"><div class="club-identity">${clubLogo(group)?`<img class="club-logo" src="${esc(clubLogo(group))}" alt="${esc(group.name)} logo">`:`<div class="club-logo club-logo-placeholder" aria-hidden="true">${esc(group.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]||'').join('').toUpperCase())}</div>`}<div class="club-identity-copy"><h3>${esc(group.name)}</h3><p>${group.kind==='national'?'National fight team':'Club'} • ${esc(group.country||'Country not set')}</p><div class="club-contact">${email?`<a href="mailto:${esc(email)}">${esc(email)}</a>`:''}${phone?`<a href="tel:${esc(phone)}">${esc(clubField(group,'phone'))}</a>`:''}${website?`<a href="${esc(website)}" target="_blank" rel="noopener noreferrer">${esc(clubField(group,'website'))}</a>`:''}${address?`<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(address)}" target="_blank" rel="noopener noreferrer">${esc(address)}</a>`:''}${!email&&!phone&&!website&&!address?'<span>Contact details not added yet. Add them in Edit club details.</span>':''}${verifiedClub(group)?`<a href="${esc(verifiedClub(group).source)}" target="_blank" rel="noopener noreferrer">Official club source</a>`:''}</div></div></div><button class="ghost" data-club-form="details">Edit club details</button>${available.length?`<label>Add existing athlete<select id="linkAthlete" class="budget"><option value="">Select athlete</option>${available.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></label>`:''}</div>
  ${competitionSchedule(group)}
  ${rosterWorkspace(group,members)}
- <div class="grid roster-card-grid">${members.length?members.map(a=>`<article class="panel" data-roster-card="${esc(a.id)}"><div class="athlete-card-head">${athletePhoto(a)?`<img class="athlete-photo" src="${esc(a.photo)}" alt="${esc(a.name)}">`:`<span class="athlete-photo athlete-photo-placeholder" aria-hidden="true">${esc(a.name.trim().split(/\s+/).slice(0,2).map(part=>part[0]||'').join('').toUpperCase())}</span>`}<h3>${esc(a.name)}</h3></div>${athleteAffiliations(a)}${rosterCardEvidence(a,group)}<p>${esc(a.ranking||'Category to be confirmed')}</p><p>Weight: ${esc(latestWeight(a))}</p><p>Licence: ${esc(a.licence||'Not recorded')}</p><label class="task"><input type="checkbox" data-att="${esc(a.id)}" ${state.attendance[a.id]?'checked':''}> Attending tonight</label><button class="button injury-card-action" data-injury-athlete="${esc(a.id)}">🩹 Record injury</button>${state.clubForm==='injury'&&state.injuryAthleteId===a.id?injuryPanel(group,[a]):''}<button class="ghost club-remove" data-edit-athlete="${esc(a.id)}">Edit athlete</button>${athleteProfileForm(a)}${annualResults(a)}${weightPanel(a)}<button class="ghost club-remove" data-remove-member="${esc(a.id)}">Remove from this ${group.kind==='national'?'team':'club'}</button></article>`).join(''):'<div class="panel"><h3>No athletes yet</h3><p>Add an athlete or link an existing one above.</p></div>'}</div>
+ <div class="grid roster-card-grid">${members.length?members.map(a=>`<article class="panel" data-roster-card="${esc(a.id)}"><div class="athlete-card-head">${athletePhoto(a)?`<img class="athlete-photo" src="${esc(a.photo)}" alt="${esc(a.name)}">`:`<span class="athlete-photo athlete-photo-placeholder" aria-hidden="true">${esc(a.name.trim().split(/\s+/).slice(0,2).map(part=>part[0]||'').join('').toUpperCase())}</span>`}<h3>${esc(a.name)}</h3></div>${athleteAffiliations(a)}${rosterCardEvidence(a,group)}<p>${esc(a.ranking||'Category to be confirmed')}</p><p>Weight: ${esc(latestWeight(a))}</p><p>Licence: ${esc(a.licence||'Not recorded')}</p><label class="task"><input type="checkbox" data-att="${esc(a.id)}" ${state.attendance[a.id]?'checked':''}> Attending tonight</label><button class="button injury-card-action" data-injury-athlete="${esc(a.id)}">🩹 Record injury</button>${state.clubForm==='injury'&&state.injuryAthleteId===a.id?injuryPanel(group,[a]):''}<button class="ghost club-remove" data-edit-athlete="${esc(a.id)}">${uiIcon("edit",17)} Edit athlete</button>${athleteProfileForm(a)}${annualResults(a)}${weightPanel(a)}<button class="ghost club-remove" data-remove-member="${esc(a.id)}">Remove from this ${group.kind==='national'?'team':'club'}</button></article>`).join(''):'<div class="panel"><h3>No athletes yet</h3><p>Add an athlete or link an existing one above.</p></div>'}</div>
  ${!state.injuryAthleteId?injuryPanel(group,members):''}
  <div class="panel club-summary"><h3>Team actions</h3><button class="button" id="teamExport">Export ${esc(group.name)} roster</button></div></section>`;
 }
@@ -1156,7 +1282,7 @@ function moreView(){
   ['Planning & performance',[['analytics','chart','Analytics','Recommendations, projections and season intelligence'],['rankings','trophy','Rankings','Compare athletes and simulate rankings'],['replay','video','Event replay','Create post-event reports and media summaries'],['parent','heart','Family companion','Family schedules, travel and updates']]],
   ['App & data',[['sync','bell','Sync & notifications','Notifications and offline health'],['integrations','link','Event integrations','Source adapters, validation and sync reports'],['admin','edit','Manage event data','Add events, export and validate records'],['backend','server','Backend','API health, persistence and security'],['production','shield','Production checks','Monitoring and deployment readiness']]]
  ];
- return `<section class="section tools-page"><div class="page-heading"><h2>Tools</h2></div>${groups.map(([label,modules])=>`<section class="tool-group"><h3>${label}</h3><div class="tool-list">${modules.map(([route,icon,title,description])=>`<button class="tool-row" data-tab="${route}"><span class="tool-icon">${uiIcon(icon,23)}</span><span class="tool-copy"><strong>${title}</strong><small>${description}</small></span>${uiIcon('chevron',18)}</button>`).join('')}</div></section>`).join('')}</section>`;
+ return `<section class="section tools-page"><div class="page-heading"><h2>Tools</h2></div>${groups.map(([label,modules])=>`<section class="tool-group"><h3>${label}</h3><div class="tool-list">${modules.map(([route,icon,title,description])=>`<button class="tool-row" data-tab="${route}"><span class="tool-icon tool-${icon}">${uiIcon(icon,23)}</span><span class="tool-copy"><strong>${title}</strong><small>${description}</small></span>${uiIcon('chevron',18)}</button>`).join('')}</div></section>`).join('')}</section>`;
 }
 function syncView(){return `<section class="section"><div class="section-head"><div><h2>Smart Sync & Diagnostics</h2><small>Resilient background updates and data checks</small></div></div><div class="grid"><div class="panel"><h3>Notification rules</h3>${['Registration deadlines','Schedule changes','Opponent changes','Results available','Travel reminders'].map((x,i)=>`<label class="task"><input type="checkbox" ${i<4?'checked':''}> ${x}</label>`).join('')}</div><div class="panel"><h3>Sync health</h3><p>Event calendar: <b>Ready</b></p><p>Athlete passport: <b>Ready</b></p><p>Offline cache: <b>Ready</b></p><button class="button" id="syncNow">Sync now</button></div><div class="panel"><h3>Diagnostics</h3><p>Events: ${events.length}</p><p>Athletes: ${athletes.length}</p><p>Duplicate event IDs: ${duplicateIds(events)}</p><p>Invalid event records: ${invalidEvents().length}</p><button class="ghost" id="runTests">Run feature tests</button></div></div></section>`;}
 function replayView(){const past=events.filter(e=>e.status==='Results Available');const display=past.length?past:events.slice(0,3);return `<section class="section"><div class="section-head"><div><h2>Event Replay & Media</h2><small>Phase 189 • turn competition data into a shareable report</small></div></div><div class="grid">${display.map((e,i)=>`<article class="panel replay-card"><div class="replay-thumb" style="--image:${esc(e.image)}"><span>▶</span></div><h3>${esc(e.name)}</h3><p>${fmt(e.start)} • ${esc(e.city)}</p><div class="medal-row"><span>🥇 ${i+1}</span><span>🥈 ${i}</span><span>🥉 ${i+2}</span></div><div class="actions"><button class="ghost" data-replay="${esc(e.id)}">Preview</button><button class="button" data-report="${esc(e.id)}">Download report</button></div></article>`).join('')}</div></section>`;}
@@ -1183,7 +1309,7 @@ function invalidEvents(){return events.filter(e=>!e.id||!e.name||!e.start||!e.en
 function sheet(){return `<aside class="sheet" id="sheet" aria-label="Details panel"></aside>`;}
 function toast(){return state.toast?`<div class="toast" role="status">${esc(state.toast)}</div>`:'';}
 function rememberDisclosures(){ $$('[data-disclosure-key]').forEach(detail=>{const key=detail.dataset.disclosureKey;if(detail.open)state.disclosures.add(key);else state.disclosures.delete(key)}) }
-function render(){rememberDisclosures();const oldSheet=state.detailEventId?$('#sheet'):null,detailRestore=oldSheet?{scroll:oldSheet.scrollTop,focusId:document.activeElement?.id,disclosures:[...oldSheet.querySelectorAll('[data-event-detail-disclosure][open]')].map(d=>d.dataset.eventDetailDisclosure)}:{};const views={events:eventsView,settings:settingsView,passport:passportView,travel:travelView,club:clubView,more:moreView,backend:backendView,integrations:integrationsView,analytics:analyticsView,production:productionView,sync:syncView,replay:replayView,rankings:rankingsView,parent:parentView,admin:adminView};const previousTrack=$('#timelineTrack'),timelinePosition=previousTrack?.scrollLeft||0,timelineKey=previousTrack?.dataset.timelineKey;if(state.tab==='club')loadRosterCache();app.innerHTML=header()+(state.installGuideVisible?installGuide():'')+(views[state.tab]||moreView)()+nav()+sheet()+toast();const track=$('#timelineTrack');if(track&&track.dataset.timelineKey===timelineKey)track.scrollLeft=timelinePosition;bind();renderCompetitionExtras();bindRosterWorkspace();bindEventSquad();bindEventOperations();renderCoachHandover();bindFightDayOrder();scheduleFightChecks();if(state.detailEventId)renderEventSheet(false,detailRestore);if(state.tab==='club')maybeDiscoverClub();}
+function render(){rememberDisclosures();const oldSheet=state.detailEventId?$('#sheet'):null,detailRestore=oldSheet?{scroll:oldSheet.scrollTop,focusId:document.activeElement?.id,disclosures:[...oldSheet.querySelectorAll('[data-event-detail-disclosure][open]')].map(d=>d.dataset.eventDetailDisclosure)}:{};const views={events:eventsView,settings:settingsView,passport:passportView,travel:travelView,club:clubView,more:moreView,backend:backendView,integrations:integrationsView,analytics:analyticsView,production:productionView,sync:syncView,replay:replayView,rankings:rankingsView,parent:parentView,admin:adminView};const previousTrack=$('#timelineTrack'),timelinePosition=previousTrack?.scrollLeft||0,timelineKey=previousTrack?.dataset.timelineKey;if(state.tab==='club')loadRosterCache();app.innerHTML=header()+(state.installGuideVisible?installGuide():'')+(views[state.tab]||moreView)()+sheet()+toast();const track=$('#timelineTrack');if(track&&track.dataset.timelineKey===timelineKey)track.scrollLeft=timelinePosition;bind();renderCompetitionExtras();bindRosterWorkspace();bindEventSquad();bindEventOperations();renderCoachHandover();bindFightDayOrder();scheduleFightChecks();if(state.detailEventId)renderEventSheet(false,detailRestore);if(state.tab==='club')maybeDiscoverClub();}
 function rosterEventIds(){return [...new Set(events.filter(e=>sportdataId(e)).sort((a,b)=>Math.abs(Date.parse(a.start)-Date.now())-Math.abs(Date.parse(b.start)-Date.now())).map(sportdataId))].slice(0,8)}
 function loadRosterCache(){const group=state.groups.find(g=>g.id===state.selectedGroup);if(!group||state.rosterGroup===group.id)return;const cached=state.rosterCache[group.id];state.rosterGroup=group.id;state.rosterCandidates=cached?.club===group.name&&Array.isArray(cached.candidates)?cached.candidates:[];state.rosterChecked=cached?.club===group.name?cached.checked||0:0;state.rosterTotal=cached?.club===group.name?cached.total||0:0;state.rosterError='';state.rosterLoading=false}
 function maybeDiscoverClub(){const group=state.groups.find(g=>g.id===state.selectedGroup),cached=group&&state.rosterCache[group.id];if(!group||state.rosterLoading||cached?.version===2&&cached.club===group.name&&Date.now()-Date.parse(cached.checkedAt)<86400000||Date.now()-(state.rosterAttempt[group.id]||0)<600000)return;runRosterDiscovery(group)}
@@ -1209,7 +1335,7 @@ function eventDetailContent(e,saved,today=ukTimelineDay()){
  const external=(url,label,primary=false)=>url?`<a class="${primary?'button':'ghost'} icon-action event-detail-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${uiIcon('link',18)} ${esc(label)} ${uiIcon('right',16)}</a>`:'';
  const statusClass=status==='Registration Open'?'open':status==='Closing Soon'?'soon':status==='Registration Closed'?'closed':status==='Results Available'?'results':'';
  const validDates=eventDates(e)!=='Dates TBC';
- return `<div class="event-detail-header"><div><span class="event-detail-org">${esc(e.flag||'')} ${esc(e.series||e.org||'Competition')}</span><h2 id="eventDetailTitle">${esc(e.name)}</h2></div><button class="ghost icon-btn" type="button" id="close" aria-label="Close event details">✕</button></div>
+ return `<div class="event-detail-header"><div><span class="event-detail-org">${esc(e.flag||'')} ${esc(e.series||e.org||'Competition')}</span><h2 id="eventDetailTitle">${esc(e.name)}</h2></div><button class="ghost icon-btn" type="button" id="close" aria-label="Close event details">${uiIcon("close")}</button></div>
  <div class="event-detail-facts"><div>${uiIcon('calendar',21)}<span><small>Competition dates</small><strong>${esc(eventDates(e))}</strong></span></div><div>${uiIcon('pin',21)}<span><small>Location</small><strong>${esc(eventLocation(e))}</strong></span></div></div>
  <section class="event-detail-registration" aria-label="Registration information"><div><span class="status ${statusClass}">${esc(status)}</span><small>Entry deadline: ${esc(deadline)}</small></div><div class="event-detail-links">${external(source,'Organiser listing',true)}${external(results,'Results')}${!source&&!results?'<p class="muted">No organiser link available.</p>':''}</div></section>
  <div class="event-detail-actions" role="group" aria-label="Competition actions"><button type="button" class="ghost icon-action ${saved?'is-saved':''}" id="sheetSave" aria-pressed="${saved}">${uiIcon('star',20)} ${saved?'Saved':'Save event'}</button><button type="button" class="ghost icon-action" id="sheetCalendar" ${validDates?'':'disabled'}>${uiIcon('calendar',20)} Add to Calendar</button><button type="button" class="ghost icon-action" id="sheetTravel" ${validDates?'':'disabled'}>${uiIcon('travel',20)} Plan travel</button></div>
@@ -1312,12 +1438,13 @@ function resetTimelineFilters(){
 }
 let timelineResizeObserver=null;
 function bind(){
+ bindAthleteDirectory();
  if(timelineResizeObserver){timelineResizeObserver.disconnect();timelineResizeObserver=null}
  $$('[data-disclosure-key]').forEach(detail=>detail.ontoggle=()=>{const key=detail.dataset.disclosureKey;if(detail.open)state.disclosures.add(key);else state.disclosures.delete(key)});
  const refreshRoster=$('#refreshRoster');if(refreshRoster)refreshRoster.onclick=()=>{const group=state.groups.find(g=>g.id===state.selectedGroup);if(group&&!state.rosterLoading)runRosterDiscovery(group)};
  $$('[data-add-roster-candidate]').forEach(button=>button.onclick=()=>{const group=state.groups.find(g=>g.id===state.selectedGroup);if(!group||group.id!==state.rosterGroup)return;const candidate=state.rosterCandidates[Number(button.dataset.addRosterCandidate)],name=candidate?.name;if(!name)return;let athlete=athletes.find(a=>a.name.trim().toLocaleLowerCase()===name.trim().toLocaleLowerCase());if(athlete&&(group.memberIds||[]).includes(athlete.id))return;if(!window.confirm(`Add ${name} to ${group.name}? Confirm they are a current member; an event result alone does not prove membership.`))return;if(!athlete){athlete={id:`athlete-${crypto.randomUUID()}`,name,club:group.kind==='club'?group.name:'Unassigned club',flag:'🥋',ranking:'Category to be confirmed',weight:'Not recorded',record:'Not recorded',medals:'Not recorded',next:'Not scheduled',licence:'Not recorded',insurance:'Not recorded',passport:'Not recorded',medical:'Not recorded',sourceUrl:candidate.sources[0]};athletes.push(athlete);state.customAthletes.push(athlete)}group.memberIds.push(athlete.id);saveStore();render()});
  const dismissInstall=$('#dismissInstallGuide');if(dismissInstall)dismissInstall.onclick=()=>{state.installGuideVisible=false;try{localStorage.setItem('fighteye-install-guide-seen','yes')}catch{}render();};
- $$('[data-tab]').forEach(b=>b.onclick=()=>{clearEventDetails();state.tab=b.dataset.tab;render();});
+ $$('[data-tab]').forEach(b=>b.onclick=()=>{clearEventDetails();state.tab=b.dataset.tab;render();window.scrollTo?.(0,0);$('.nav [aria-current=page]')?.focus({preventScroll:true});});
  $$('[data-open]').forEach(b=>b.onclick=e=>{e.stopPropagation();openEvent(b.dataset.open);});
  $$('[data-calendar]').forEach(b=>b.onclick=e=>{e.stopPropagation();addToCalendar(b.dataset.calendar);});
  $$('[data-save]').forEach(b=>b.onclick=e=>{e.stopPropagation();toggleSavedEvent(b.dataset.save);});
@@ -1452,7 +1579,7 @@ function bind(){
  const importProfile=$('#profileBackupImport');if(importProfile)importProfile.onsubmit=async e=>{e.preventDefault();const fd=new FormData(importProfile),file=fd.get('file'),passphrase=String(fd.get('passphrase')||'');if(!file?.size||file.size>9000000){notify('Select a backup under 9 MB.');return}try{const snapshot=await decryptProfileSnapshot(await file.text(),passphrase);if(!window.confirm(`Replace profiles and weights on this device with this backup? Injury records will remain here. Export the current profiles first.`))return;const oldProfile=localStorage.getItem('fighteye-v192'),oldWeights=localStorage.getItem('fighteye-weights-v1');try{localStorage.setItem('fighteye-v192',JSON.stringify(snapshot.profile));localStorage.setItem('fighteye-weights-v1',JSON.stringify(snapshot.weights));location.reload()}catch(error){if(oldProfile===null)localStorage.removeItem('fighteye-v192');else localStorage.setItem('fighteye-v192',oldProfile);if(oldWeights===null)localStorage.removeItem('fighteye-weights-v1');else localStorage.setItem('fighteye-weights-v1',oldWeights);throw error}}catch{notify('Could not restore: check the passphrase, file and available storage.')}};
  const refresh=$('#refreshEvents');if(refresh)refresh.onclick=()=>refreshPublishedEvents(true);
  const reset=$('#reset');if(reset)reset.onclick=resetTimelineFilters;
- $$('[data-event-period]').forEach(b=>b.onclick=()=>{state.eventPeriod=b.dataset.eventPeriod;state.eventMonth='';state.timelineDay='';render();});
+ $$('[data-event-period]').forEach(b=>b.onclick=()=>{state.eventPeriod=b.dataset.eventPeriod;state.eventMonth='';state.timelineDay='';render();if(b.closest?.('.event-period'))$('.event-period .active')?.focus({preventScroll:true});else $('#timelineResults')?.scrollIntoView({block:'start'});});
  const travelEventSelect=$('#travelEventSelect');if(travelEventSelect)travelEventSelect.onchange=()=>{if(events.some(e=>e.id===travelEventSelect.value)){state.travelEventId=travelEventSelect.value;render();$('#travelEventSelect')?.focus({preventScroll:true})}};
  const activeTrip=()=>travelSelection(events,state.saved,state.travelEventId,ukTimelineDay());
  $$('[data-travel-budget]').forEach(input=>input.onchange=()=>{
@@ -1472,10 +1599,15 @@ function bind(){
  $$('[data-att]').forEach(i=>i.onchange=e=>{state.attendance[e.target.dataset.att]=e.target.checked;saveStore();});
  $$('[data-group]').forEach(b=>b.onclick=()=>{state.selectedGroup=b.dataset.group;state.rosterQuery='';state.rosterStatusFilter='all';state.rosterImportPreview=null;state.rosterImportText='';state.rosterImportError='';state.rosterImportOpen=false;state.squadQuery='';state.preparationOpen=false;state.coachBriefingOpen=false;state.fightDayDate='';state.fightDayArea='';state.fightDayAthlete='';state.clubForm='';state.editAthlete='';saveStore();render();});
  $$('[data-club-form]').forEach(b=>b.onclick=()=>{state.clubForm=state.clubForm===b.dataset.clubForm?'':b.dataset.clubForm;state.injuryAthleteId='';render();});
- $$('[data-injury-athlete]').forEach(b=>b.onclick=()=>{const id=b.dataset.injuryAthlete,group=state.groups.find(g=>(g.memberIds||[]).includes(id));if(!group)return;state.selectedGroup=group.id;state.injuryAthleteId=id;state.clubForm='injury';render();});
+ $$('[data-injury-athlete]').forEach(b=>b.onclick=()=>{const id=b.dataset.injuryAthlete,group=state.groups.find(g=>(g.memberIds||[]).includes(id));
+  if(!group){notify('Link this athlete to a team in Edit profile before recording an injury.');return}
+  const closing=state.tab==='passport'&&state.clubForm==='injury'&&state.injuryAthleteId===id;
+  state.selectedGroup=group.id;state.injuryAthleteId=closing?'':id;state.clubForm=closing?'':'injury';render();
+  if(state.tab==='passport')focusProfileAction(id,closing?'[data-injury-athlete]':'.injury-panel');
+ });
  const detailsForm=$('#clubDetailsForm');if(detailsForm)detailsForm.onsubmit=async e=>{e.preventDefault();const group=state.groups.find(g=>g.id===state.selectedGroup);if(!group)return;const fd=new FormData(detailsForm),file=fd.get('logo'),website=String(fd.get('website')||'').trim();if(website&&!clubWebsite(website)){state.clubDetailsError='Website must start with https://';render();return}const previous={...group};try{let logo=fd.has('removeLogo')?'':group.logo||'';if(file?.size)logo=await prepareClubLogo(file);Object.assign(group,{name:String(fd.get('name')||'').trim().slice(0,80),country:String(fd.get('country')||'').trim().slice(0,60),email:String(fd.get('email')||'').trim().slice(0,120),phone:String(fd.get('phone')||'').trim().slice(0,40),website,address:String(fd.get('address')||'').trim().slice(0,240),logo});if(!group.name)throw new Error('Enter a club or team name.');saveStore();state.clubForm='';state.clubDetailsError='';render();}catch(error){Object.assign(group,previous);state.clubDetailsError=error.message||'Could not save these details on this device.';render();}};
- $$('[data-edit-athlete]').forEach(b=>b.onclick=()=>{state.editAthlete=state.editAthlete===b.dataset.editAthlete?'':b.dataset.editAthlete;state.athleteEditError='';render();});
- $$('[data-athlete-form]').forEach(form=>form.onsubmit=async e=>{e.preventDefault();const athlete=athletes.find(a=>a.id===form.dataset.athleteForm);if(!athlete)return;const fd=new FormData(form),name=String(fd.get('name')||'').trim();if(!name)return;const previous={...athlete},oldMembership=state.groups.map(g=>[g,[...(g.memberIds||[])] ]),wasCustom=state.customAthletes.some(a=>a.id===athlete.id);try{let photo=fd.has('removePhoto')?'':athlete.photo||'';const file=fd.get('photo');if(file?.size)photo=await prepareAthletePhoto(file);for(const key of ['name','nationality','category','ranking','weight','licence','emergencyName','emergencyPhone'])athlete[key]=String(fd.get(key)||'').trim().slice(0,key==='nationality'?2:['name','category','ranking','emergencyName'].includes(key)?80:key==='emergencyPhone'?40:60);athlete.photo=photo;const selected=new Set(fd.getAll('groups'));for(const group of state.groups){group.memberIds=(group.memberIds||[]).filter(id=>id!==athlete.id);if(selected.has(group.id))group.memberIds.push(athlete.id)}if(!wasCustom)state.customAthletes.push(athlete);saveStore();state.editAthlete='';state.athleteEditError='';render();}catch(error){Object.assign(athlete,previous);for(const [group,ids] of oldMembership)group.memberIds=ids;if(!wasCustom)state.customAthletes=state.customAthletes.filter(a=>a!==athlete);state.athleteEditError=error.message||'Could not save the athlete on this device.';render();}});
+ $$('[data-edit-athlete]').forEach(b=>b.onclick=()=>{state.editAthlete=state.editAthlete===b.dataset.editAthlete?'':b.dataset.editAthlete;state.athleteEditError='';render();if(state.tab==='passport')focusProfileAction(b.dataset.editAthlete,state.editAthlete?'[data-athlete-form] input':'[data-edit-athlete]');});
+ $$('[data-athlete-form]').forEach(form=>form.onsubmit=async e=>{e.preventDefault();const athlete=athletes.find(a=>a.id===form.dataset.athleteForm);if(!athlete)return;const fd=new FormData(form),name=String(fd.get('name')||'').trim();if(!name)return;const previous={...athlete},oldMembership=state.groups.map(g=>[g,[...(g.memberIds||[])] ]),wasCustom=state.customAthletes.some(a=>a.id===athlete.id);try{let photo=fd.has('removePhoto')?'':athlete.photo||'';const file=fd.get('photo');if(file?.size)photo=await prepareAthletePhoto(file);for(const key of ['name','nationality','category','ranking','weight','licence','emergencyName','emergencyPhone'])athlete[key]=String(fd.get(key)||'').trim().slice(0,key==='nationality'?2:['name','category','ranking','emergencyName'].includes(key)?80:key==='emergencyPhone'?40:60);athlete.photo=photo;const selected=new Set(fd.getAll('groups'));for(const group of state.groups){group.memberIds=(group.memberIds||[]).filter(id=>id!==athlete.id);if(selected.has(group.id))group.memberIds.push(athlete.id)}if(!wasCustom)state.customAthletes.push(athlete);saveStore();state.editAthlete='';state.athleteEditError='';render();if(state.tab==='passport')focusProfileAction(athlete.id,'summary');}catch(error){Object.assign(athlete,previous);for(const [group,ids] of oldMembership)group.memberIds=ids;if(!wasCustom)state.customAthletes=state.customAthletes.filter(a=>a!==athlete);state.athleteEditError=error.message||'Could not save the athlete on this device.';render();}});
  $$('[data-result-form]').forEach(form=>form.onsubmit=e=>{e.preventDefault();const athlete=athletes.find(a=>a.id===form.dataset.resultForm);if(!athlete)return;const fd=new FormData(form),year=Number(fd.get('year')),organisation=String(fd.get('organisation')||'').trim().slice(0,60),counts=['gold','silver','bronze'].map(key=>Number(fd.get(key)));if(!Number.isInteger(year)||year<2000||year>2100||!organisation||counts.some(n=>!Number.isInteger(n)||n<0||n>999))return;const previous=athlete.annualResults,wasCustom=state.customAthletes.some(a=>a.id===athlete.id);const rows=Array.isArray(previous)?[...previous]:[];const index=rows.findIndex(r=>r.year===year&&r.organisation.toLocaleLowerCase()===organisation.toLocaleLowerCase());const record={year,organisation,gold:counts[0],silver:counts[1],bronze:counts[2]};if(index<0)rows.push(record);else rows[index]=record;athlete.annualResults=rows;if(!wasCustom)state.customAthletes.push(athlete);try{saveStore();render();}catch{athlete.annualResults=previous;if(!wasCustom)state.customAthletes=state.customAthletes.filter(a=>a!==athlete);notify('Could not save this year record on this device.');}});
  $$('[data-delete-result]').forEach(button=>button.onclick=()=>{const athlete=athletes.find(a=>a.id===button.dataset.deleteResult);if(!athlete)return;const previous=athlete.annualResults,wasCustom=state.customAthletes.some(a=>a.id===athlete.id);athlete.annualResults=(previous||[]).filter(r=>!(String(r.year)===button.dataset.year&&r.organisation===button.dataset.organisation));if(!wasCustom)state.customAthletes.push(athlete);try{saveStore();render();}catch{athlete.annualResults=previous;if(!wasCustom)state.customAthletes=state.customAthletes.filter(a=>a!==athlete);notify('Could not remove this year record.');}});
  $$('[data-weight-range]').forEach(button=>button.onclick=()=>{state.weightRange=button.dataset.weightRange;saveStore();render();});
@@ -1576,7 +1708,7 @@ function bind(){
  const athleteForm=$('#athleteForm');if(athleteForm)athleteForm.onsubmit=e=>{e.preventDefault();const fd=new FormData(athleteForm),name=String(fd.get('name')||'').trim();if(!name)return;const group=state.groups.find(g=>g.id===state.selectedGroup);if(!group)return;const athlete={id:`athlete-${crypto.randomUUID()}`,name,club:group.kind==='club'?group.name:'Unassigned club',flag:'🥋',ranking:String(fd.get('ranking')||'').trim()||'Category to be confirmed',weight:String(fd.get('weight')||'').trim()||'Not recorded',record:'Not recorded',medals:'Not recorded',next:'Not scheduled',form:'',licence:'Not recorded',insurance:'Not recorded',passport:'Not recorded',medical:'Not recorded'};athletes.push(athlete);state.customAthletes.push(athlete);group.memberIds.push(athlete.id);state.clubForm='';saveStore();render();};
  const link=$('#linkAthlete');if(link)link.onchange=e=>{if(!e.target.value)return;const group=state.groups.find(g=>g.id===state.selectedGroup),athlete=athletes.find(a=>a.id===e.target.value);if(!group||!athlete||group.memberIds.includes(athlete.id))return;group.memberIds.push(athlete.id);saveStore();render();};
  $$('[data-remove-member]').forEach(b=>b.onclick=()=>{const group=state.groups.find(g=>g.id===state.selectedGroup);if(!group)return;group.memberIds=group.memberIds.filter(id=>id!==b.dataset.removeMember);saveStore();render();});
- const theme=$('#themeBtn');if(theme)theme.onclick=()=>{const isLight=document.body.classList.toggle('light');try{localStorage.setItem('fighteye-theme',isLight?'light':'dark')}catch{}};
+ const theme=$('#themeBtn');if(theme)theme.onclick=()=>{const isLight=document.body.classList.toggle('light');theme.setAttribute('aria-pressed',String(isLight));theme.innerHTML=uiIcon(isLight?'moon':'theme',21);try{localStorage.setItem('fighteye-theme',isLight?'light':'dark')}catch{}};
  const sync=$('#syncNow');if(sync)sync.onclick=()=>notify('Sync complete: local data and offline cache are healthy.');
  const tests=$('#runTests');if(tests)tests.onclick=()=>notify(`Tests passed: ${events.length} events, ${athletes.length} athletes, ${duplicateIds(events)} duplicate IDs.`);
  const exp=$('#teamExport');if(exp)exp.onclick=()=>{const group=state.groups.find(g=>g.id===state.selectedGroup);if(group)download('fighteye-team-list.txt',[`${group.name} • ${group.country}`, ...athletes.filter(a=>group.memberIds.includes(a.id)).map(a=>`${a.name} | ${a.ranking} | ${a.licence} | ${a.medical}`)].join('\n'));};
